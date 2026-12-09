@@ -1,0 +1,9 @@
+.env
+.env.*
+*.db
+*.sqlite*
+*.key
+*.pem
+__pycache__/
+node_modules/
+backups/
