@@ -69,6 +69,15 @@ export default defineConfig({
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,
+    proxy: {
+      // Development-only routing. Production OrahAI serves these endpoints on
+      // its own origin, where the existing origin check remains in force.
+      '/account': {
+        target: 'https://ai.orahdex.site',
+        changeOrigin: true,
+        secure: true,
+      },
+    },
     fs: {
       strict: true,
     },
