@@ -1,0 +1,1 @@
+- [Existing AI models](existing-ai-models.md) — The user has Token AI on iPhone and 28 AI models in Termux; verify a real connection before wiring them in.
