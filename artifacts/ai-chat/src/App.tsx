@@ -271,7 +271,8 @@ function Home() {
         : [...item.messages, { id: assistantId, role: 'assistant', content: '', createdAt: now }],
     }));
     const contextMessages = retry ? history.slice(0, -1) : history;
-    const requestHistory = contextMessages.filter((message) => message.role === 'user' || message.role === 'assistant').map(({ role, content }) => ({ role, content }));
+    const validHistory = contextMessages.filter((message) => (message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string' && message.content.trim().length > 0).map(({ role, content }) => ({ role, content }));
+    const requestHistory = API_TRANSPORT === 'account' ? validHistory.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 2000) })) : validHistory;
     try {
       const requestBody = API_TRANSPORT === 'account'
         ? { message: userText, mode: selectedMode, model: selectedModel, images: [], history: requestHistory, continuous: false }
