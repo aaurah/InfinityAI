@@ -66,8 +66,11 @@ function gatewayConfig():
 }
 
 function gatewayErrorMessage(status: number): string {
-  if (status === 401 || status === 403) {
-    return "OrahAI denied access. Check that ORAH_AI_API_KEY is valid and has permission to use the public /v1 API.";
+  if (status === 401) {
+    return "OrahAI rejected authentication. Confirm ORAH_AI_API_KEY is the credential for this gateway.";
+  }
+  if (status === 403) {
+    return "OrahAI denied this authenticated request. Grant the key access to /v1/models and /v1/chat/completions, and confirm the public API allows requests from Replit.";
   }
   if (status === 404) {
     return "The OrahAI API route was not found. Check ORAH_AI_BASE_URL; it should end in /v1.";
@@ -106,7 +109,8 @@ router.get("/orahai/models", async (req, res): Promise<void> => {
 
     if (!response.ok) {
       req.log.warn({ status: response.status }, "OrahAI model discovery was rejected");
-      res.status(502).json({ error: gatewayErrorMessage(response.status) });
+      const status = [401, 403, 429].includes(response.status) ? response.status : 502;
+      res.status(status).json({ error: gatewayErrorMessage(response.status) });
       return;
     }
 
@@ -201,7 +205,8 @@ router.post("/orahai/chat-stream", async (req, res): Promise<void> => {
 
     if (!response.ok) {
       req.log.warn({ status: response.status }, "OrahAI chat request was rejected");
-      res.status(502).json({ error: gatewayErrorMessage(response.status) });
+      const status = [401, 403, 429].includes(response.status) ? response.status : 502;
+      res.status(status).json({ error: gatewayErrorMessage(response.status) });
       return;
     }
     if (!response.body) {

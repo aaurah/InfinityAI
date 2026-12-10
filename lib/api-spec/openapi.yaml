@@ -68,6 +68,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrahAiModelCatalog"
+        "401":
+          description: The OrahAI gateway rejected authentication
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: The OrahAI gateway denied access to model discovery
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: The OrahAI gateway rate-limited model discovery
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "502":
           description: The OrahAI gateway is unavailable or rejected the request
           content:
@@ -104,8 +122,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "401":
+          description: The OrahAI gateway rejected authentication
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "403":
-          description: Request origin is not allowed
+          description: Request origin or gateway authorization is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: The OrahAI gateway rate-limited the chat request
           content:
             application/json:
               schema:
