@@ -44,6 +44,44 @@ export interface ChatRequest {
   messages: ChatMessage[];
 }
 
+export interface OrahAiModelCatalog {
+  connected: boolean;
+  models: string[];
+  /** @nullable */
+  defaultModel: string | null;
+}
+
+export type OrahAiChatMessageRole = typeof OrahAiChatMessageRole[keyof typeof OrahAiChatMessageRole];
+
+
+export const OrahAiChatMessageRole = {
+  system: 'system',
+  user: 'user',
+  assistant: 'assistant',
+} as const;
+
+export interface OrahAiChatMessage {
+  role: OrahAiChatMessageRole;
+  /**
+     * @minLength 1
+     * @maxLength 20000
+     */
+  content: string;
+}
+
+export interface OrahAiChatInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  model: string;
+  /**
+     * @minItems 1
+     * @maxItems 60
+     */
+  messages: OrahAiChatMessage[];
+}
+
 export interface ApiError {
   error: string;
 }

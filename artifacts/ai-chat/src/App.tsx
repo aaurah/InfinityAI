@@ -11,14 +11,70 @@ type Mode = string;
 type Message = { id: string; role: 'user' | 'assistant'; content: string; createdAt: number; images?: string[] };
 type Conversation = { id: string; title: string; createdAt: number; updatedAt: number; mode: Mode; messages: Message[]; pinned?: boolean; archived?: boolean };
 type Theme = 'dark' | 'light' | 'system';
-type ModelRegistry = { models: string[]; installed: string[]; local: boolean };
+type ModelRegistry = { models: string[]; modes: string[]; connected: boolean; defaultModel: string | null; transport: 'account' | 'gateway' };
 
 const STORAGE_KEY = 'orahai-conversations-v1';
 const ACTIVE_KEY = 'orahai-active';
 const queryClient = new QueryClient();
+const API_TRANSPORT = import.meta.env.VITE_ORAHAI_TRANSPORT === 'account' ? 'account' : 'gateway';
+const API_BASE = (import.meta.env.VITE_ORAHAI_API_BASE || (API_TRANSPORT === 'account' ? '/account' : '/api/orahai')).replace(/\/+$/, '');
 const makeId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 const firstText = (value: unknown, fallback: string) => typeof value === 'string' && value.trim() ? value.trim() : fallback;
 const timestamp = (value: unknown) => typeof value === 'number' ? value : typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? Date.parse(value) : Date.now();
+
+function normalizeModelRegistry(data: any): ModelRegistry {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.models)) {
+    throw new Error('The OrahAI model registry returned an unexpected response.');
+  }
+
+  if (Array.isArray(data.installed)) {
+    const modes = data.models.filter((value: unknown): value is string => typeof value === 'string');
+    const models = data.installed.filter((value: unknown): value is string => typeof value === 'string');
+    const options = [...modes, ...models];
+    const preferred = modes.includes('auto') ? 'auto' : models[0] ?? null;
+    return {
+      models,
+      modes,
+      connected: Boolean(data.local) && options.length > 0,
+      defaultModel: preferred,
+      transport: 'account',
+    };
+  }
+
+  if (typeof data.connected !== 'boolean') {
+    throw new Error('The OrahAI gateway did not confirm its connection status.');
+  }
+  const models = data.models.filter((value: unknown): value is string => typeof value === 'string');
+  const requestedDefault = typeof data.defaultModel === 'string' ? data.defaultModel : null;
+  const defaultModel = requestedDefault && models.includes(requestedDefault)
+    ? requestedDefault
+    : models.includes('orahai-auto:latest')
+      ? 'orahai-auto:latest'
+      : models[0] ?? null;
+  return {
+    models,
+    modes: [],
+    connected: data.connected && models.length > 0,
+    defaultModel,
+    transport: 'gateway',
+  };
+}
+
+async function fetchModelRegistry(signal?: AbortSignal): Promise<ModelRegistry> {
+  const response = await fetch(`${API_BASE}/models`, {
+    signal,
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    let detail = `OrahAI model discovery failed (${response.status}).`;
+    try {
+      const payload = await response.json();
+      if (typeof payload.error === 'string') detail = payload.error;
+    } catch { /* The gateway may return a non-JSON error. */ }
+    throw new Error(detail);
+  }
+  return normalizeModelRegistry(await response.json());
+}
 
 function normalizeMessage(raw: any): Message | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -137,14 +193,9 @@ function Home() {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/account/models', { signal: controller.signal, headers: { Accept: 'application/json' } })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Model discovery failed (${response.status}).`);
-        return response.json();
-      })
-      .then((data: ModelRegistry) => {
-        if (!Array.isArray(data.models) || !Array.isArray(data.installed)) throw new Error('The model registry returned an unexpected response.');
-        setRegistry({ models: data.models.filter((value) => typeof value === 'string'), installed: data.installed.filter((value) => typeof value === 'string'), local: Boolean(data.local) });
+    fetchModelRegistry(controller.signal)
+      .then((data) => {
+        setRegistry(data);
         setRegistryError('');
       })
       .catch((caught) => { if (caught.name !== 'AbortError') setRegistryError(caught.message || 'Could not reach the local model registry.'); })
@@ -155,14 +206,17 @@ function Home() {
   const active = conversations.find((item) => item.id === activeId) ?? null;
   const sorted = useMemo(() => [...conversations].filter((item) => showArchived ? item.archived : !item.archived).sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt), [conversations, showArchived]);
   const filtered = sorted.filter((item) => item.title.toLowerCase().includes(query.toLowerCase()));
-  const modeOptions = registry?.models ?? [];
-  const installedModels = registry?.installed ?? [];
-  const defaultSelection = modeOptions.includes('auto') ? 'auto' : modeOptions[0] ?? installedModels[0] ?? '';
-  const installedCount = registry?.installed.length ?? 0;
+  const modeOptions = registry?.modes ?? [];
+  const installedModels = registry?.models ?? [];
+  const availableOptions = [...modeOptions, ...installedModels];
+  const defaultSelection = registry?.defaultModel && availableOptions.includes(registry.defaultModel)
+    ? registry.defaultModel
+    : modeOptions[0] ?? installedModels[0] ?? '';
+  const installedCount = installedModels.length;
 
   useEffect(() => {
     if (!registry) return;
-    const available = new Set([...modeOptions, ...installedModels]);
+    const available = new Set(availableOptions);
     setConversations((previous) => previous.map((item) => available.has(item.mode) ? item : { ...item, mode: defaultSelection }));
   }, [registry]);
 
@@ -191,8 +245,10 @@ function Home() {
   const streamReply = async (conversationId: string, history: Message[], userText: string, retry = false, explicitSelection?: string) => {
     const conversation = conversations.find((item) => item.id === conversationId);
     const selection = explicitSelection ?? conversation?.mode ?? defaultSelection;
-    const selectedModel = installedModels.includes(selection) ? selection : 'auto';
-    const selectedMode = modeOptions.includes(selection) ? selection : (modeOptions.includes('auto') ? 'auto' : defaultSelection);
+    const selectedModel = API_TRANSPORT === 'account'
+      ? installedModels.includes(selection) ? selection : 'auto'
+      : installedModels.includes(selection) ? selection : defaultSelection;
+    const selectedMode = modeOptions.includes(selection) ? selection : 'auto';
     const controller = new AbortController();
     abortRef.current = controller;
     setLoading(true);
@@ -209,10 +265,13 @@ function Home() {
     const contextMessages = retry ? history.slice(0, -1) : history;
     const requestHistory = contextMessages.filter((message) => message.role === 'user' || message.role === 'assistant').map(({ role, content }) => ({ role, content }));
     try {
-      const response = await fetch('/account/chat-stream', {
+      const requestBody = API_TRANSPORT === 'account'
+        ? { message: userText, mode: selectedMode, model: selectedModel, images: [], history: requestHistory, continuous: false }
+        : { model: selectedModel, messages: [...requestHistory, { role: 'user' as const, content: userText }] };
+      const response = await fetch(`${API_BASE}/chat-stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-        body: JSON.stringify({ message: userText, mode: selectedMode, model: selectedModel, images: [], history: requestHistory, continuous: false }),
+        body: JSON.stringify(requestBody),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -262,12 +321,12 @@ function Home() {
   const send = async (override?: string) => {
     const text = (override ?? draft).trim();
     if (!text || loading) return;
-    if (!registry?.local) {
-      setError(registryError || 'The OrahAI registry has not confirmed an available local model service.');
+    if (!registry?.connected) {
+      setError(registryError || 'The OrahAI API has not confirmed an available model service.');
       return;
     }
-    if (!modeOptions.length) {
-      setError(registryError || 'No supported routing mode is available. Check the model connection and try again.');
+    if (!modeOptions.length && !installedModels.length) {
+      setError(registryError || 'OrahAI returned no selectable models. Check the gateway and try again.');
       return;
     }
     let current = active;
@@ -364,9 +423,9 @@ function Home() {
           </div>}
         </div>
         <div className="sidebar-foot">
-          <span className={`status-indicator ${online && registry?.local ? 'is-ready' : ''}`} />
-          <span>{!online ? 'No network connection' : registry?.local ? 'Local model connection' : registryLoading ? 'Checking local models' : 'Local models unavailable'}</span>
-          <span className="local-badge">ON DEVICE</span>
+          <span className={`status-indicator ${online && registry?.connected ? 'is-ready' : ''}`} />
+          <span>{!online ? 'No network connection' : registry?.connected ? 'OrahAI gateway connected' : registryLoading ? 'Checking OrahAI gateway' : 'OrahAI gateway unavailable'}</span>
+          <span className="local-badge">{registry?.connected ? 'API LIVE' : 'API OFF'}</span>
         </div>
       </aside>
 
@@ -374,19 +433,19 @@ function Home() {
         <header className="topbar">
           <button className="icon-button mobile-menu" aria-label="Open conversation sidebar" onClick={() => setSidebarOpen(true)} data-testid="button-open-sidebar"><Menu size={19} /></button>
           <div className="topbar-context"><span className="context-label">LOCAL WORKSPACE</span><span className="context-separator">/</span><span className="context-current">{active?.title ?? 'A private space to think'}</span></div>
-          <div className={`connection-pill ${!online || !registry?.local ? 'connection-offline' : ''}`} data-testid="status-connection">
-            {online && registry?.local ? <Wifi size={13} /> : <WifiOff size={13} />}<span>{online && registry?.local ? 'Local ready' : 'Unavailable'}</span>
+          <div className={`connection-pill ${!online || !registry?.connected ? 'connection-offline' : ''}`} data-testid="status-connection">
+            {online && registry?.connected ? <Wifi size={13} /> : <WifiOff size={13} />}<span>{online && registry?.connected ? 'Gateway ready' : 'Unavailable'}</span>
           </div>
           {active && <label className="model-switch">
             <span className="model-indicator" />
-            <select aria-label="Choose local model or routing mode" value={active.mode} onChange={(event) => changeMode(event.target.value)} data-testid="select-model" disabled={!modeOptions.length && !installedModels.length}>
+            <select aria-label="Choose OrahAI model or routing mode" value={active.mode} onChange={(event) => changeMode(event.target.value)} data-testid="select-model" disabled={!modeOptions.length && !installedModels.length}>
               {modeOptions.length ? <optgroup label="OrahAI routing modes">{modeOptions.map((mode) => <option key={`mode-${mode}`} value={mode}>{mode === 'auto' ? 'Orah Nexus · Automatic' : mode === 'fast' ? 'Orah Pulse · Fast' : mode === 'reason' ? 'Orah Cortex · Reasoning' : mode === 'code' ? 'Orah Forge · Coding' : mode === 'multi' ? 'Orah Synapse · Multi' : `${mode} mode`}</option>)}</optgroup> : null}
-              {installedModels.length ? <optgroup label="Installed local models">{installedModels.map((modelId) => <option key={modelId} value={modelId}>{modelId}</option>)}</optgroup> : null}
+              {installedModels.length ? <optgroup label="Available OrahAI models">{installedModels.map((modelId) => <option key={modelId} value={modelId}>{modelId === 'orahai-auto:latest' ? `Orah Nexus · Automatic (${modelId})` : modelId}</option>)}</optgroup> : null}
               {!modeOptions.length && !installedModels.length && <option value={active.mode}>{registryLoading ? 'Discovering models…' : 'Models unavailable'}</option>}
             </select><ChevronDown size={13} />
           </label>}
         </header>
-        {registryError && <div className="registry-alert" role="status" data-testid="status-model-error"><CircleHelp size={14} /><span>{registryError}</span><button onClick={() => { setRegistryLoading(true); setRegistryError(''); fetch('/account/models').then((r) => { if (!r.ok) throw new Error(`Model discovery failed (${r.status}).`); return r.json(); }).then((data: ModelRegistry) => { if (!Array.isArray(data.models) || !Array.isArray(data.installed)) throw new Error('The model registry returned an unexpected response.'); setRegistry({ models: data.models.filter((value) => typeof value === 'string'), installed: data.installed.filter((value) => typeof value === 'string'), local: Boolean(data.local) }); }).catch((e) => setRegistryError(e.message)).finally(() => setRegistryLoading(false)); }} data-testid="button-retry-model-discovery">Retry</button></div>}
+        {registryError && <div className="registry-alert" role="status" data-testid="status-model-error"><CircleHelp size={14} /><span>{registryError}</span><button onClick={() => { setRegistryLoading(true); setRegistryError(''); fetchModelRegistry().then((data) => { setRegistry(data); setRegistryError(''); }).catch((e) => setRegistryError(e.message || 'Could not reach the OrahAI gateway.')).finally(() => setRegistryLoading(false)); }} data-testid="button-retry-model-discovery">Retry</button></div>}
         {storageError && <div className="registry-alert storage-alert" role="alert" data-testid="status-storage-error"><CircleHelp size={14} /><span>{storageError}</span></div>}
         <div className="conversation-stage">
           {!active || active.messages.length === 0 ? (
@@ -397,10 +456,10 @@ function Home() {
               <p className="welcome-copy">A private workspace for the models already running in your Termux setup.<br className="desktop-break" /> No paid hosted AI model calls.</p>
               <div className="model-status-card">
                 <div className="status-orbit"><span className="orbit-core" /></div>
-                <div className="model-status-copy"><strong>{registryLoading ? 'Looking for local models' : registry?.local ? 'Local models connected' : 'Local connection unavailable'}</strong><span>{registryLoading ? 'Checking your OrahAI model registry' : registryError ? 'Could not read the model registry' : `${installedCount} installed ${installedCount === 1 ? 'model' : 'models'} discovered on this device`}</span></div>
-                <span className={`model-status-state ${registry?.local ? 'ready' : ''}`}>{registryLoading ? 'CHECKING' : registry?.local ? 'READY' : 'OFFLINE'}</span>
+                <div className="model-status-copy"><strong>{registryLoading ? 'Checking OrahAI gateway' : registry?.connected ? 'OrahAI gateway connected' : 'OrahAI gateway unavailable'}</strong><span>{registryLoading ? 'Requesting the authenticated model list' : registryError || `${installedCount} ${installedCount === 1 ? 'model' : 'models'} returned by the connected API`}</span></div>
+                <span className={`model-status-state ${registry?.connected ? 'ready' : ''}`}>{registryLoading ? 'CHECKING' : registry?.connected ? 'READY' : 'OFFLINE'}</span>
               </div>
-              {registry?.installed.length ? <div className="installed-models" data-testid="list-installed-models"><span>INSTALLED LOCALLY</span><div>{registry.installed.map((modelId) => <code key={modelId} data-testid={`model-installed-${modelId}`}>{modelId}</code>)}</div></div> : null}
+              {registry?.models.length ? <div className="installed-models" data-testid="list-installed-models"><span>{registry.transport === 'account' ? 'MODELS FROM THE ACCOUNT API' : 'MODELS FROM THE ORAHAI GATEWAY'}</span><div>{registry.models.map((modelId) => <code key={modelId} data-testid={`model-installed-${modelId}`}>{modelId}</code>)}</div></div> : null}
               <div className="prompt-caption">Start with a thought</div>
               <div className="prompt-grid">
                 <button className="prompt-card" onClick={() => { setDraft('Help me think through a decision I have been putting off.'); textareaRef.current?.focus(); }} data-testid="button-prompt-decision"><span className="prompt-mark">01</span><span>Talk through a decision</span><ArrowUp size={15} /></button>
@@ -429,7 +488,7 @@ function Home() {
           )}
         </div>
         <div className="composer-area">
-          {active && active.messages.length > 0 && <div className="composer-model-note"><span className={`model-note-dot ${registry?.local ? '' : 'dot-offline'}`} />{registry?.local ? `Routing: ${active.mode}` : 'Waiting for local connection'}{phase ? <span className="phase-label">{phase}</span> : null}</div>}
+          {active && active.messages.length > 0 && <div className="composer-model-note"><span className={`model-note-dot ${registry?.connected ? '' : 'dot-offline'}`} />{registry?.connected ? `Routing: ${active.mode}` : 'Waiting for OrahAI gateway'}{phase ? <span className="phase-label">{phase}</span> : null}</div>}
           <form className="composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
             <textarea ref={textareaRef} value={draft} onChange={(event) => { setDraft(event.target.value); event.currentTarget.style.height = 'auto'; event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 180)}px`; }} onKeyDown={handleKeyDown} placeholder="Message your local model…" rows={1} aria-label="Message OrahAI" data-testid="input-chat-message" />
             <div className="composer-bottom"><span className="composer-hint"><kbd>↵</kbd> send <span>·</span> <kbd>⇧ ↵</kbd> new line</span>

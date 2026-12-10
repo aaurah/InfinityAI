@@ -12,3 +12,7 @@ export * from './chatMessageRole';
 export * from './chatRequest';
 export * from './chatRequestModel';
 export * from './healthStatus';
+export * from './orahAiChatInput';
+export * from './orahAiChatMessage';
+export * from './orahAiChatMessageRole';
+export * from './orahAiModelCatalog';
