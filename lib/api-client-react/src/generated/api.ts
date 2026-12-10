@@ -27,7 +27,9 @@ import type {
 import type {
   ApiError,
   ChatRequest,
-  HealthStatus
+  HealthStatus,
+  OrahAiChatInput,
+  OrahAiModelCatalog
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -261,5 +263,178 @@ export const useSendChatMessage = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getSendChatMessageMutationOptions(options), queryClient);
+    }
+
+export const getGetOrahAiModelsUrl = () => {
+
+
+
+
+  return `/api/orahai/models`
+}
+
+/**
+ * @summary Discover available OrahAI gateway models
+ */
+export const getOrahAiModels = async ( options?: Parameters<typeof customFetch>[1]): Promise<OrahAiModelCatalog> => {
+
+  return customFetch<OrahAiModelCatalog>(getGetOrahAiModelsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOrahAiModelsQueryKey = () => {
+    return [
+    `/api/orahai/models`
+    ] as const;
+    }
+
+
+export const getGetOrahAiModelsQueryOptions = <TData = Awaited<ReturnType<typeof getOrahAiModels>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrahAiModels>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOrahAiModelsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrahAiModels>>> = ({ signal }) => getOrahAiModels({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOrahAiModels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOrahAiModelsQueryResult = NonNullable<Awaited<ReturnType<typeof getOrahAiModels>>>
+export type GetOrahAiModelsQueryError = ErrorType<ApiError>
+
+
+/** @summary Discover available OrahAI gateway models */
+export function useGetOrahAiModels<TData = Awaited<ReturnType<typeof getOrahAiModels>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrahAiModels>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrahAiModels>>,
+          TError,
+          Awaited<ReturnType<typeof getOrahAiModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Discover available OrahAI gateway models */
+export function useGetOrahAiModels<TData = Awaited<ReturnType<typeof getOrahAiModels>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrahAiModels>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrahAiModels>>,
+          TError,
+          Awaited<ReturnType<typeof getOrahAiModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Discover available OrahAI gateway models */
+export function useGetOrahAiModels<TData = Awaited<ReturnType<typeof getOrahAiModels>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrahAiModels>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Discover available OrahAI gateway models */
+export function useGetOrahAiModels<TData = Awaited<ReturnType<typeof getOrahAiModels>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrahAiModels>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetOrahAiModelsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStreamOrahAiChatUrl = () => {
+
+
+
+
+  return `/api/orahai/chat-stream`
+}
+
+/**
+ * @summary Stream a response from an OrahAI gateway model
+ */
+export const streamOrahAiChat = async (orahAiChatInput: OrahAiChatInput, options?: Parameters<typeof customFetch>[1]): Promise<Response> => {
+
+  return customFetch<Response>(getStreamOrahAiChatUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(orahAiChatInput)
+  }
+);}
+
+
+
+
+
+export const getStreamOrahAiChatMutationKey = () => ['streamOrahAiChat'] as const;
+
+export const getStreamOrahAiChatMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof streamOrahAiChat>>, TError,StreamOrahAiChatMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof streamOrahAiChat>>, TError,StreamOrahAiChatMutationVariables, TContext> => {
+
+const mutationKey = getStreamOrahAiChatMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof streamOrahAiChat>>, StreamOrahAiChatMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  streamOrahAiChat(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StreamOrahAiChatMutationResult = NonNullable<Awaited<ReturnType<typeof streamOrahAiChat>>>
+    export type StreamOrahAiChatMutationBody = BodyType<OrahAiChatInput>
+    export type StreamOrahAiChatMutationError = ErrorType<ApiError>
+    export type StreamOrahAiChatMutationVariables = {data: BodyType<OrahAiChatInput>}
+
+    /** @summary Stream a response from an OrahAI gateway model */
+export const useStreamOrahAiChat = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof streamOrahAiChat>>, TError,StreamOrahAiChatMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof streamOrahAiChat>>,
+        TError,
+        StreamOrahAiChatMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStreamOrahAiChatMutationOptions(options), queryClient);
     }
 

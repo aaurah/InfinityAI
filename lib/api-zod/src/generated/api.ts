@@ -39,3 +39,38 @@ export const SendChatMessageBody = zod.object({
 export const SendChatMessageResponse = zod.unknown()
 
 
+/**
+ * @summary Discover available OrahAI gateway models
+ */
+export const GetOrahAiModelsResponse = zod.object({
+  "connected": zod.boolean(),
+  "models": zod.array(zod.string()),
+  "defaultModel": zod.string().nullable()
+})
+
+
+/**
+ * @summary Stream a response from an OrahAI gateway model
+ */
+export const streamOrahAiChatBodyModelMin = 1;
+export const streamOrahAiChatBodyModelMax = 160;
+
+export const streamOrahAiChatBodyMessagesItemContentMin = 1;
+export const streamOrahAiChatBodyMessagesItemContentMax = 20000;
+
+export const streamOrahAiChatBodyMessagesMin = 1;
+export const streamOrahAiChatBodyMessagesMax = 60;
+
+
+
+export const StreamOrahAiChatBody = zod.object({
+  "model": zod.string().min(streamOrahAiChatBodyModelMin).max(streamOrahAiChatBodyModelMax),
+  "messages": zod.array(zod.object({
+  "role": zod.enum(['system', 'user', 'assistant']),
+  "content": zod.string().min(streamOrahAiChatBodyMessagesItemContentMin).max(streamOrahAiChatBodyMessagesItemContentMax)
+})).min(streamOrahAiChatBodyMessagesMin).max(streamOrahAiChatBodyMessagesMax)
+})
+
+export const StreamOrahAiChatResponse = zod.unknown()
+
+
