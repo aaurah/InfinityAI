@@ -22,6 +22,14 @@ const makeId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sl
 const firstText = (value: unknown, fallback: string) => typeof value === 'string' && value.trim() ? value.trim() : fallback;
 const timestamp = (value: unknown) => typeof value === 'number' ? value : typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? Date.parse(value) : Date.now();
 
+function renderLinks(content: string): ReactNode {
+  return content.split(/(https?:\/\/[^\s<>"']+)/gi).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const url = part.replace(/[.,;!?\])]+$/, '');
+    return <span key={index}><a href={url} target="_blank" rel="noopener noreferrer" style={{color: 'inherit', textDecoration: 'underline', overflowWrap: 'anywhere'}}>{url}</a>{part.slice(url.length)}</span>;
+  });
+}
+
 function normalizeModelRegistry(data: any): ModelRegistry {
   if (!data || typeof data !== 'object' || !Array.isArray(data.models)) {
     throw new Error('The OrahAI model registry returned an unexpected response.');
@@ -477,7 +485,7 @@ function Home() {
                   <div className="message-body">
                     <div className="message-byline">{message.role === 'user' ? 'You' : 'OrahAI'}<span>{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>
                     {message.images?.length ? <div className="message-images">{message.images.map((image, index) => <img key={`${message.id}-image-${index}`} src={image} alt={`Attached image ${index + 1}`} loading="lazy" data-testid={`image-message-${message.id}-${index}`} />)}</div> : null}
-                    <div className={`message-content ${message.role === 'assistant' ? 'assistant-content' : ''}`} data-testid={`text-message-${message.id}`}>{message.content || (loading && message.role === 'assistant' ? <span className="thinking"><i /><i /><i /><span>{phase || 'Waiting for local model'}</span></span> : null)}</div>
+                    <div className={`message-content ${message.role === 'assistant' ? 'assistant-content' : ''}`} data-testid={`text-message-${message.id}`}>{(message.content ? renderLinks(message.content) : null) || (loading && message.role === 'assistant' ? <span className="thinking"><i /><i /><i /><span>{phase || 'Waiting for local model'}</span></span> : null)}</div>
                     {message.role === 'assistant' && !!message.content && <div className="answer-actions"><button className="copy-button" onClick={() => void copyAnswer(message)} aria-label="Copy answer" data-testid={`button-copy-${message.id}`}><Copy size={13} />{copiedId === message.id ? 'Copied' : 'Copy'}</button>{!loading && active.messages.at(-1)?.id === message.id && <button className="copy-button" onClick={retryLast} aria-label="Retry response" data-testid="button-retry-answer"><RotateCcw size={12} />Retry</button>}</div>}
                   </div>
                 </article>)}
