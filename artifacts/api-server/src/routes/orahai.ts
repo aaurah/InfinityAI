@@ -109,7 +109,8 @@ async function gatewayError(response: globalThis.Response): Promise<{ reason: st
   if (/invalid api key|api key invalid|missing api key|invalid bearer|token rejected/.test(normalized)) {
     return {
       reason: "API_CREDENTIAL_REJECTED",
-      message: `OrahAI rejected the configured API credential (HTTP ${response.status}).`,
+      message:
+        "The OrahAI gateway returned “Invalid API key.” Confirm ORAH_AI_API_KEY in Replit Secrets matches the gateway's active key.",
     };
   }
   if (/permission|scope|not allowed|forbidden/.test(normalized)) {
