@@ -110,7 +110,7 @@ async function gatewayError(response: globalThis.Response): Promise<{ reason: st
     return {
       reason: "API_CREDENTIAL_REJECTED",
       message:
-        "The OrahAI gateway returned “Invalid API key.” Confirm ORAH_AI_API_KEY in Replit Secrets matches the gateway's active key.",
+        "The OrahAI gateway returned “Invalid API key.” Set ORAH_AI_API_KEY to a raw key registered with the gateway (no quotes or Bearer prefix). Changing Termux api.key alone does not update an existing keys.json registry.",
     };
   }
   if (/permission|scope|not allowed|forbidden/.test(normalized)) {
