@@ -14,3 +14,9 @@ The user confirmed the Android gateway is `http://127.0.0.1:11438/v1`, with the 
 **Why:** the user explicitly requested the existing Termux OrahAI backend, no paid provider or replacement backend, and no exposure of credentials or Ollama.
 
 **How to apply:** use a server-side adapter for Replit preview traffic and a same-origin account-route build for `ai.orahdex.site`. Never point browser code at phone-local addresses or expose the gateway key.
+
+The supplied `InfinityAI` GitHub repository is a frontend snapshot; its README says backend services, credentials, databases, and model weights are not included. Live checks found that `https://ai.orahdex.site/account/models` returns five routing modes and 21 installed models, while the same-origin `/account/chat-stream` successfully streamed from Termux. That chat route rejects a Replit `Origin` with 403, and the authenticated public `/v1` routes also rejected the configured Replit key.
+
+**Why:** the local account flow works, but Replit cannot safely reuse it across origins or infer backend access from the Termux screenshot.
+
+**How to apply:** keep `/account` for the same-origin `ai.orahdex.site` build. Replit preview needs a server-to-server route that explicitly authorizes Replit; do not spoof `Origin`, disable authentication, or expose port 11438.
