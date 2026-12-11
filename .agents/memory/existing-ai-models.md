@@ -15,8 +15,8 @@ The user confirmed the Android gateway is `http://127.0.0.1:11438/v1`, with the 
 
 **How to apply:** use a server-side adapter for Replit preview traffic and a same-origin account-route build for `ai.orahdex.site`. Never point browser code at phone-local addresses or expose the gateway key.
 
-The supplied `InfinityAI` GitHub repository is a frontend snapshot; its README says backend services, credentials, databases, and model weights are not included. Live checks found that `https://ai.orahdex.site/account/models` returns five routing modes and 21 installed models, while the same-origin `/account/chat-stream` successfully streamed from Termux. That chat route rejects a Replit `Origin` with 403, and the authenticated public `/v1` routes also rejected the configured Replit key.
+The supplied `InfinityAI` GitHub repository is a frontend snapshot; its README says backend services, credentials, databases, and model weights are not included. Live checks found that `https://ai.orahdex.site/account/models` returns five routing modes and 21 installed models, while the same-origin `/account/chat-stream` successfully streamed from Termux. That chat route rejects a Replit `Origin` with 403. A staging-only Cloudflare Tunnel rule now sends `staging-ai.orahdex.site/v1/*` to gateway port 11438 while leaving the staging web app on 11444 and production unchanged. The unauthenticated gateway returns 403, but the configured Replit key is also still rejected.
 
 **Why:** the local account flow works, but Replit cannot safely reuse it across origins or infer backend access from the Termux screenshot.
 
-**How to apply:** keep `/account` for the same-origin `ai.orahdex.site` build. Replit preview needs a server-to-server route that explicitly authorizes Replit; do not spoof `Origin`, disable authentication, or expose port 11438.
+**How to apply:** keep `/account` for the same-origin `ai.orahdex.site` build. Replit development targets the staging `/v1` route; the gateway must authorize its server-side credential or owner/service session before model discovery and chat can work. Do not spoof `Origin`, disable authentication, or expose the raw Ollama port.
