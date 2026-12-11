@@ -65,6 +65,65 @@ function gatewayConfig():
   return { ok: true, apiKey, baseUrl };
 }
 
+async function gatewayError(response: globalThis.Response): Promise<{ reason: string; message: string }> {
+  const body = await response.text().catch(() => "");
+  let upstreamMessage = "";
+
+  try {
+    const payload: unknown = JSON.parse(body);
+    if (typeof payload === "string") {
+      upstreamMessage = payload;
+    } else if (payload && typeof payload === "object") {
+      const record = payload as { error?: unknown; message?: unknown };
+      if (typeof record.error === "string") {
+        upstreamMessage = record.error;
+      } else if (record.error && typeof record.error === "object") {
+        const nested = record.error as { message?: unknown };
+        if (typeof nested.message === "string") upstreamMessage = nested.message;
+      }
+      if (!upstreamMessage && typeof record.message === "string") {
+        upstreamMessage = record.message;
+      }
+    }
+  } catch {
+    upstreamMessage = body;
+  }
+
+  const normalized = upstreamMessage
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+  if (
+    /authorized local or owner access session required|owner access required|local or owner access session/.test(
+      normalized,
+    )
+  ) {
+    return {
+      reason: "OWNER_SESSION_REQUIRED",
+      message:
+        "OrahAI requires an authorized local or owner Access session. The configured Replit API key alone is not sufficient.",
+    };
+  }
+  if (/invalid api key|api key invalid|missing api key|invalid bearer|token rejected/.test(normalized)) {
+    return {
+      reason: "API_CREDENTIAL_REJECTED",
+      message: `OrahAI rejected the configured API credential (HTTP ${response.status}).`,
+    };
+  }
+  if (/permission|scope|not allowed|forbidden/.test(normalized)) {
+    return {
+      reason: "API_PERMISSION_DENIED",
+      message: `OrahAI denied this API permission (HTTP ${response.status}). Grant access to the requested /v1 endpoint.`,
+    };
+  }
+  return {
+    reason: `UPSTREAM_HTTP_${response.status}`,
+    message: gatewayErrorMessage(response.status),
+  };
+}
+
 function gatewayErrorMessage(status: number): string {
   if (status === 401) {
     return "OrahAI rejected authentication. Confirm ORAH_AI_API_KEY is the credential for this gateway.";
@@ -108,9 +167,13 @@ router.get("/orahai/models", async (req, res): Promise<void> => {
     });
 
     if (!response.ok) {
-      req.log.warn({ status: response.status }, "OrahAI model discovery was rejected");
+      const upstreamError = await gatewayError(response);
+      req.log.warn(
+        { status: response.status, reason: upstreamError.reason },
+        "OrahAI model discovery was rejected",
+      );
       const status = [401, 403, 429].includes(response.status) ? response.status : 502;
-      res.status(status).json({ error: gatewayErrorMessage(response.status) });
+      res.status(status).json({ error: upstreamError.message });
       return;
     }
 
@@ -204,9 +267,13 @@ router.post("/orahai/chat-stream", async (req, res): Promise<void> => {
     });
 
     if (!response.ok) {
-      req.log.warn({ status: response.status }, "OrahAI chat request was rejected");
+      const upstreamError = await gatewayError(response);
+      req.log.warn(
+        { status: response.status, reason: upstreamError.reason },
+        "OrahAI chat request was rejected",
+      );
       const status = [401, 403, 429].includes(response.status) ? response.status : 502;
-      res.status(status).json({ error: gatewayErrorMessage(response.status) });
+      res.status(status).json({ error: upstreamError.message });
       return;
     }
     if (!response.body) {
