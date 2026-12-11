@@ -53,3 +53,13 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Secrets and local databases
+.env
+.env.*
+*.db
+*.sqlite*
+*.key
+*.pem
+__pycache__/
+backups/
