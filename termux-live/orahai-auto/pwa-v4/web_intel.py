@@ -1,5 +1,5 @@
 """Bounded, credential-free search and public HTTPS page retrieval."""
-import concurrent.futures, http.client, html, html.parser, ipaddress, json, re, socket, ssl, time, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+import collections, concurrent.futures, copy, http.client, html, html.parser, ipaddress, json, re, socket, ssl, threading, time, urllib.parse, urllib.request, xml.etree.ElementTree as ET
 UA='Mozilla/5.0 (compatible; OrahAI personal research)'
 LOCAL='http://127.0.0.1:8888'
 MAX_BODY=900000
@@ -12,7 +12,8 @@ def safe_query(q):
   raise ValueError('Possible credential detected. Search refused; remove secrets.')
  return q
 def get_fixed(url,limit=MAX_BODY,timeout=10):
- with urllib.request.build_opener(NoRedirect()).open(urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'*/*'}),timeout=timeout) as r:
+ # ProxyHandler({}): never honour proxy env vars for fixed providers.
+ with urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect()).open(urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'*/*'}),timeout=timeout) as r:
   b=r.read(limit+1)
   if len(b)>limit:raise ValueError('Response too large')
   return b
@@ -51,10 +52,11 @@ def sources_for(q,mode):
  if mode=='research' or re.search(r'\b(latest|news|today|current|recent)\b',q,re.I):jobs.append(('Google News RSS',news))
  if mode=='research' and not any(n=='Crossref' for n,_ in jobs):jobs.append(('Crossref',crossref))
  result=[];errors=[];groups={}
+ deadline=time.monotonic()+20
  with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
   fs={pool.submit(f):n for n,f in jobs}
   for f,n in fs.items():
-   try:groups[n]=[x for x in f.result() if public_link(x['url']) and x['title']]
+   try:groups[n]=[x for x in f.result(timeout=max(0.1,deadline-time.monotonic())) if public_link(x['url']) and x['title']]
    except Exception as e:errors.append({'provider':n,'status':str(getattr(e,'code','unavailable'))})
  # Filter irrelevant responses before fetching pages. This is lexical relevance,
  # not a guarantee that a source is true or authoritative.
@@ -163,7 +165,9 @@ class PinnedHTTPS(http.client.HTTPSConnection):
 def read_page(url):
  # Public HTTPS only; resolve once, pin the connection to a public IP, validate TLS,
  # reject private/local targets, credentials and non-HTTPS redirects at every hop.
+ deadline=time.monotonic()+25
  for _ in range(3):
+  if time.monotonic()>deadline:raise ValueError('Page retrieval timed out')
   if not public_link(url):raise ValueError('Only public HTTPS pages are permitted')
   u=urllib.parse.urlsplit(url);host=u.hostname.encode('idna').decode()
   if host.endswith(('.local','.internal','.localhost')):raise ValueError('Private destination')
@@ -182,7 +186,8 @@ def read_page(url):
    mime=r.getheader('Content-Type','').lower()
    if not ('text/html' in mime or 'text/plain' in mime):raise ValueError('Unsupported document type')
    if r.getheader('Content-Encoding','identity').lower()!='identity':raise ValueError('Unsupported encoding')
-   b=r.read(MAX_BODY)
+   b=r.read(MAX_BODY+1)
+   if len(b)>MAX_BODY:raise ValueError('Page too large')
    raw=b.decode('utf-8','replace')
    title='';description=''
    if 'text/html' in mime:
@@ -194,8 +199,17 @@ def read_page(url):
   finally:conn.close()
  raise ValueError('Too many redirects')
 
+_RESEARCH_CACHE=collections.OrderedDict()
+_RESEARCH_LOCK=threading.Lock()
+_RESEARCH_TTL=120
 def research(q,mode='web'):
  q=safe_query(q)
+ cache_key=(q,mode)
+ with _RESEARCH_LOCK:
+  hit=_RESEARCH_CACHE.get(cache_key)
+  if hit and time.monotonic()-hit[0]<_RESEARCH_TTL:
+   _RESEARCH_CACHE.move_to_end(cache_key)
+   return copy.deepcopy(hit[1])
  started=time.monotonic()
  explicit=[domain_target(q)] if domain_target(q) else re.findall(r'https://[^\s<>"\']+',q)
  errors=[]
@@ -212,15 +226,20 @@ def research(q,mode='web'):
   host=urllib.parse.urlsplit(x['url']).hostname
   if host not in hosts:hosts.add(host);chosen.append(x)
   if len(chosen)>=count:break
+ page_deadline=time.monotonic()+25
  with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
   fs=[(x,pool.submit(read_page,x['url'])) for x in chosen]
   for x,f in fs:
    try:
-    page=f.result();x['content']=page['text'];x['url']=page['url'];x['read']=True
+    page=f.result(timeout=max(0.1,page_deadline-time.monotonic()));x['content']=page['text'];x['url']=page['url'];x['read']=True
    except Exception:pass
  results=[x for x in results if x['content']]
  for i,x in enumerate(results,1):x['id']=i
- return {'query':q,'results':results,'providers':sorted({x['provider'] for x in results}),'errors':errors,'pages_read':sum(x['read'] for x in results),'publisher_count':len({urllib.parse.urlsplit(x['url']).hostname for x in results}),'elapsed_ms':int((time.monotonic()-started)*1000)}
+ result={'query':q,'results':results,'providers':sorted({x['provider'] for x in results}),'errors':errors,'pages_read':sum(x['read'] for x in results),'publisher_count':len({urllib.parse.urlsplit(x['url']).hostname for x in results}),'elapsed_ms':int((time.monotonic()-started)*1000)}
+ with _RESEARCH_LOCK:
+  _RESEARCH_CACHE[cache_key]=(time.monotonic(),copy.deepcopy(result))
+  while len(_RESEARCH_CACHE)>64:_RESEARCH_CACHE.popitem(last=False)
+ return result
 def wants_web(q,mode):
  if mode in ('offline','fast','deep'):return False
  if mode in ('web','research','developer'):return True

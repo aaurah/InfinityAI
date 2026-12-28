@@ -352,8 +352,8 @@ async function refreshSystemStatus(){
   let r=await fetch('/api/system-status',{cache:'no-store'});if(!r.ok)throw Error('Status unavailable: '+r.status);let d=await r.json();
   let root=by('systemServiceList');root.replaceChildren();
   for(let service of d.services){let line=textEl('div','','system-status-row');line.append(textEl('strong',service.name),textEl('span',service.state+(service.uptime!==null?' · '+Math.floor(service.uptime/60)+' min':''),service.state==='running'?'system-up':'system-warn'));root.append(line)}
-  root=by('systemEndpointList');root.replaceChildren();for(let v of d.endpoints){let line=textEl('div','','system-status-row');line.append(textEl('strong',v.name+' · '+v.port),textEl('span',v.http===null?'No response':'HTTP '+v.http,v.ok?'system-up':'system-warn'));root.append(line)}
-  root=by('systemGrowth');root.replaceChildren();if(d.growth){root.append(textEl('p','Heartbeat: '+d.growth.ticks),textEl('p','Last audit: '+(d.growth.last_minute||'pending')),textEl('p','Recent reports: '+d.growth.fruits.length));for(let f of d.growth.fruits.slice(0,5))root.append(textEl('p',f))}else root.append(textEl('p','Growth status unavailable'));
+  root=by('systemEndpointList');root.replaceChildren();for(let v of d.endpoints){let line=textEl('div','','system-status-row');line.append(textEl('strong',v.name),textEl('span',v.http===null?'No response':'HTTP '+v.http,v.ok?'system-up':'system-warn'));root.append(line)}
+  root=by('systemGrowth');root.replaceChildren();if(d.growth){root.append(textEl('p','Heartbeat: '+d.growth.ticks),textEl('p','Last audit: '+(d.growth.last_minute||'pending')),textEl('p','Recent reports: '+(Array.isArray(d.growth.fruits)?d.growth.fruits.length:d.growth.fruits)));if(Array.isArray(d.growth.fruits))for(let f of d.growth.fruits.slice(0,5))root.append(textEl('p',f))}else root.append(textEl('p','Growth status unavailable'));
   summary.textContent=d.services.filter(s=>s.state==='running').length+'/'+d.services.length+' services running · '+new Date(d.checked_at*1000).toLocaleTimeString();
  }catch(e){summary.textContent=e.message}finally{button.disabled=false}
 }

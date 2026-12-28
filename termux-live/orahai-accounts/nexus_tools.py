@@ -1,5 +1,6 @@
 """Bounded, read-only tool registry. No shell or private account access."""
 import ast,operator,math,json,urllib.request
+import security
 OPS={ast.Add:operator.add,ast.Sub:operator.sub,ast.Mult:operator.mul,ast.Div:operator.truediv,ast.Mod:operator.mod,ast.USub:operator.neg,ast.UAdd:operator.pos}
 def calculate(expression):
  if not isinstance(expression,str) or len(expression)>200:raise ValueError('Invalid expression')
@@ -16,14 +17,15 @@ def registry():
 def invoke(name,args):
  if name=='calculate':return calculate(args['expression'])
  if name=='model_registry':
-  with urllib.request.urlopen('http://127.0.0.1:11434/api/tags',timeout=5) as r:return [m['name'] for m in json.load(r)['models']]
+  with urllib.request.urlopen('http://127.0.0.1:11434/api/tags',timeout=5) as r:return [m['name'] for m in security.load_json_capped(r,262144)['models']]
  raise ValueError('Tool not allowed')
 def quality(text):
  return bool(text.strip()) and len(text)<50000 and not any(text.count(x)>3 for x in ('[OVERALL SCORE]','[subject]','[FAUTUIT'))
 def run(prompt,history,model,emit):
  def ask(messages,n):
   req={'model':model,'messages':messages,'stream':False,'keep_alive':0,'options':{'num_ctx':4096,'num_predict':n,'num_thread':2,'temperature':0.2}}
-  with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11434/api/chat',data=json.dumps(req).encode(),headers={'Content-Type':'application/json'}),timeout=180) as r:return json.load(r)['message']['content']
+  headers={'Content-Type':'application/json',**security.internal_headers()}
+  with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11434/api/chat',data=json.dumps(req).encode(),headers=headers),timeout=180) as r:return security.load_json_capped(r,1048576)['message']['content'][:200000]
  emit({'phase':'Agent planning'})
  plan=ask([{'role':'system','content':'Select at most one tool only if useful. Return JSON object with name and args, or {"name":"none"}. Tools: '+json.dumps(registry())},{'role':'user','content':prompt}],180)
  evidence='No tool executed.'

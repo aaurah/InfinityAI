@@ -57,6 +57,7 @@ Thumbs.db
 # Secrets and local databases
 .env
 .env.*
+!.env.example
 *.db
 *.sqlite*
 *.key
@@ -64,3 +65,25 @@ Thumbs.db
 __pycache__/
 backups/
 owner_password.py
+
+# Project artefacts that must never reach the public repo (audit M17):
+# key registries, tunnel credentials, backups, logs, transfer bundles,
+# local dependency trees and databases (incl. -wal/-shm/-journal sidecars).
+keys.json
+*.token
+.cloudflared/
+backup-*/
+*.bak
+*.jsonl
+*.log
+*.tar.gz
+*.tgz
+wallet-deps/
+studio-deps/
+*.db*
+*.wav
+*.p12
+*.credentials
+id_rsa*
+attached_assets/
+**/src/.generated/

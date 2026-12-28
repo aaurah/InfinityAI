@@ -2,11 +2,13 @@ import server_v2 as core
 import json,time,uuid,urllib.request,urllib.error
 class Handler(core.H):
  def do_GET(self):
+  if not core.legacy_authorized(self):return self.sendj({'error':'internal token required'},401)
   if self.path.rstrip('/')=='/v1/models':
    names=['orahai-auto:latest']+[x['name'] for x in core.api('/api/tags')['models']]
    return self.sendj({'object':'list','data':[{'id':n,'object':'model','created':0,'owned_by':'local'} for n in names]})
   return super().do_GET()
  def do_POST(self):
+  if not core.legacy_authorized(self):return self.sendj({'error':'internal token required'},401)
   if self.path.rstrip('/')!='/v1/chat/completions':return super().do_POST()
   started=False
   try:
@@ -27,7 +29,10 @@ class Handler(core.H):
     msg=r.get('message',{});done=r.get('done',False)
     return {'id':ident,'object':'chat.completion.chunk' if stream else 'chat.completion','created':int(time.time()),'model':model,'choices':[{'index':0,('delta' if stream else 'message'):({'content':msg.get('content','')} if stream else {'role':'assistant','content':msg.get('content','')}),'finish_reason':('length' if r.get('done_reason')=='length' else 'stop') if done else None}],'selected_model':r.get('selected_model'),'agents':r.get('agents',[])}
    with upstream:
-    if not stream:return self.sendj(obj(json.load(upstream),False))
+    if not stream:
+     raw=upstream.read(4194305)
+     if len(raw)>4194304:raise RuntimeError('Upstream response too large')
+     return self.sendj(obj(json.loads(raw),False))
     self.send_response(200);self.send_header('Content-Type','text/event-stream');self.send_header('Cache-Control','no-cache');self.end_headers();started=True
     for line in upstream:
      r=json.loads(line);self.wfile.write(('data: '+json.dumps(obj(r,True))+'\n\n').encode());self.wfile.flush()
@@ -35,4 +40,4 @@ class Handler(core.H):
   except (BrokenPipeError,ConnectionResetError):pass
   except Exception as e:
    if not started:self.sendj({'error':{'message':str(e),'type':'server_error'}},503)
-if __name__=='__main__':core.ThreadingHTTPServer(('127.0.0.1',11438),Handler).serve_forever()
+if __name__=='__main__':core.legacy_main(11438,Handler)
