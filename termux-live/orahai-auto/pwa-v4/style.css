@@ -45,3 +45,14 @@ main{flex:1;display:flex;flex-direction:column;padding:20px 16px 20px}#welcome{f
 #websitePreview{background:#f7faf8;color:#17251e;border-radius:16px;padding:20px;margin-top:20px;overflow-wrap:anywhere;min-height:220px}#websitePreview header{background:#173d31;color:#fff;border-radius:12px;padding:22px}#websitePreview section{padding:16px 0;border-bottom:1px solid #cddbd2}#websitePreview footer{padding:16px 0;color:#456557}#websitePreview h1{font-size:29px;line-height:1.2}#websitePreview p{line-height:1.6}#websitePreview pre{white-space:pre-wrap}
 
 .system-status-row{display:flex;justify-content:space-between;gap:12px;padding:12px 8px;border-bottom:1px solid #363c38;flex-wrap:wrap}.system-up{color:#9ce5b7}.system-warn{color:#e9ba79}#systemStatusDialog h3{margin-top:24px}
+
+/* Panther redesign equal typography */
+:root{--fs-body:16px;--fs-caption:13px;--fs-title:20px;--fs-h2:24px;--accent:#00e5ff;--panel:#071820;--border:#123847}
+body,button,select,input,textarea,.message,.navlinks button,.nav-item,.plugin-card strong,.settings-group label{font-size:var(--fs-body)!important;line-height:1.55}
+small,.meta,.sub,.dim,.drawer small,.plugin-card small,.connector-card small,.connector-url,.brand small{font-size:var(--fs-caption)!important}
+.brand,.drawer strong,.fullpage h2{font-size:var(--fs-title)!important}
+h1,#welcome h1{font-size:clamp(28px,5vw,40px)!important}
+button,select,input,.quick-actions button,.tabs button{min-height:48px;border-radius:16px}
+.navlinks button,.nav-item,.plugin-card{min-height:56px}
+.composer{border-radius:28px;border-color:var(--border);background:var(--panel)}
+.primary{background:linear-gradient(135deg,#00e5ff,#0099ff);color:#00131a}

@@ -23,11 +23,11 @@ class HideLabels(unittest.TestCase):
             self.assertIsNone(BAD.search(text), f'{rel} leaks device/model string')
     def test_cache_bust_and_sw_v4(self):
         for rel in ('index.html','termux-live/orahai-accounts/index.html'):
-            self.assertIn('zipaudit20261228',(ROOT/rel).read_text())
+            self.assertIn('redesign20261229',(ROOT/rel).read_text())
         for rel in ('sw.js','termux-live/orahai-accounts/sw.js'):
-            self.assertIn('orahai-shell-v5',(ROOT/rel).read_text())
+            self.assertIn('orahai-shell-v8-redesign',(ROOT/rel).read_text())
         js=(ROOT/'account.js').read_text()
-        self.assertIn("register('/sw.js?v=5')",js)
+        self.assertIn("register('/sw.js?v=8')",js)
         self.assertIn('controllerchange',js)
     def test_server_branding(self):
         src=(ROOT/'termux-live/orahai-accounts/server.py').read_text()

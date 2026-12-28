@@ -21,3 +21,23 @@ body:not(.light) .setting-body,body:not(.light) .setting-group h3,body:not(.ligh
 /* Cyan Panther */
 #settingsDialog.settings-sheet{border-color:var(--line);box-shadow:0 0 34px rgba(0,229,255,.25)}
 .si{color:var(--accent)}
+
+/* Panther Redesign settings: equal fonts, unified rows/icons */
+#settingsDialog.settings-sheet{width:min(640px,100%);border-radius:32px}
+.settings-head{min-height:76px;padding:12px 20px}
+.settings-head h2{font-size:var(--fs-h2,24px)!important;line-height:1.25}
+.settings-head #closeSettings{left:16px;width:48px;height:48px;font-size:var(--fs-title,20px)!important;display:grid;place-items:center}
+.settings-scroll{padding:20px 20px 28px}
+.setting-group{margin:0 0 24px}
+.setting-group h3{font-size:var(--fs-caption,13px)!important;letter-spacing:.14em;text-transform:uppercase;margin:0 8px 10px}
+.setting-card{border-radius:24px}
+.setting-row summary,.setting-link{min-height:64px;padding:12px 20px!important;gap:16px;font-size:var(--fs-body,16px)!important;line-height:1.5}
+.si{width:40px;height:40px;flex:none;display:grid;place-items:center;border:1px solid var(--line);border-radius:14px;background:rgba(0,229,255,.08);font-size:var(--fs-body,16px)!important;color:var(--accent)}
+.chev{font-size:var(--fs-title,20px)!important;line-height:1}
+.setting-body{padding:4px 20px 20px 76px;font-size:var(--fs-body,16px)!important;line-height:1.55}
+.setting-body label,.setting-body p{font-size:var(--fs-body,16px)!important}
+.setting-body select,.setting-body button{min-height:48px;font-size:var(--fs-body,16px)!important;border-radius:14px;padding:10px 14px}
+.settings-search{min-height:60px;margin:12px 20px max(18px,env(safe-area-inset-bottom));padding:6px 18px;border-radius:999px}
+.settings-search span{font-size:var(--fs-title,20px)!important;color:var(--accent)}
+.settings-search input{font-size:var(--fs-body,16px)!important;min-height:48px}
+@media(max-width:720px){#settingsDialog.settings-sheet{height:100dvh;max-height:100dvh;border-radius:0}.settings-scroll{padding:16px 14px 24px}.setting-body{padding-left:20px}}
