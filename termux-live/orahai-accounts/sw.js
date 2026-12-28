@@ -1,4 +1,4 @@
-const CACHE='orahai-shell-v9-brandnew';const SHELL=['/','/account.js','/account.css','/settings.css','/settings.js','/manifest.webmanifest','/panther.svg','/icon-192.png','/icon-512.png'];
+const CACHE='orahai-shell-v10-sendfix';const SHELL=['/','/account.js','/account.css','/settings.css','/settings.js','/manifest.webmanifest','/panther.svg','/icon-192.png','/icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()).catch(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==self.location.origin||u.pathname.startsWith('/account/')||u.pathname.startsWith('/mcp'))return;e.respondWith(fetch(e.request).then(r=>{if(r.ok&&SHELL.includes(u.pathname)){const copy=r.clone();caches.open(CACHE).then(c=>c.put(u.pathname,copy))}return r}).catch(()=>caches.match(u.pathname).then(hit=>hit||caches.match('/'))))});
