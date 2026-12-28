@@ -1,13 +1,31 @@
-"""Private primary-engine router; one bounded local fallback."""
-import contextlib, fcntl, json, pathlib, threading, time, urllib.error
+"""Primary-engine router with automatic inbuilt Termux-model fallback.
+
+If the primary (remote) engine is off/unreachable/errors before the first
+token, chat seamlessly retries on the local Termux Ollama model. A circuit
+breaker stops every request paying a dead-primary probe timeout, and
+recovery is automatic once the breaker window passes and a probe succeeds.
+"""
+import contextlib, fcntl, json, os, pathlib, threading, time, urllib.error
 LOCAL = 'http://127.0.0.1:11434'
 FALLBACK = 'qwen2.5:0.5b'
 ANDROID_ID = 'android:' + FALLBACK
+# Best inbuilt model first; only used when actually installed locally.
+PREFERRED_LOCAL = ('qwen2.5:3b','llama3.2:3b','qwen2.5:1.5b','llama3.2:1b',
+                   'gemma3:1b','qwen2.5:0.5b','llama3.2:latest')
 MIN_AVAILABLE_KIB = 2560 * 1024
 MIN_SWAP_FREE_KIB = 128 * 1024
 TTL = 8
+PROBE_TIMEOUT = 1.5
+PRIMARY_TIMEOUT = 12
+BREAKER_S = 30
+FALLBACK_PROMPT_BUDGET = 3500
 _cache = None
+_primary_down_until = 0.0
 _lock = threading.Lock()
+
+def _env_int(name, default, lo, hi):
+    try: return max(lo, min(hi, int(os.environ.get(name, default))))
+    except Exception: return default
 
 def memory_ok():
     try:
@@ -25,39 +43,60 @@ def read_json(request,url,timeout):
         if len(raw)>2097152:raise ValueError('Upstream response too large')
         return json.loads(raw)
 
+def _mark_primary_down():
+    global _primary_down_until, _cache
+    with _lock:
+        _primary_down_until = time.monotonic() + _env_int('ORAHAI_PRIMARY_BREAKER_S', BREAKER_S, 5, 600)
+        _cache = None
+
+def _mark_primary_up():
+    global _primary_down_until
+    with _lock: _primary_down_until = 0.0
+
+def primary_circuit_open():
+    with _lock: return time.monotonic() < _primary_down_until
+
 def discover(request,remote,force=False):
     global _cache
     with _lock:
         if not force and _cache and time.monotonic()-_cache[0]<TTL:
             return _cache[1]
-        phone=[]
-        phone_online=False
+        breaker_open = time.monotonic() < _primary_down_until
+    phone=[]
+    phone_online=False
+    if not breaker_open:
         try:
             try:
-                data=read_json(request,remote+'/v1/models',3)
+                data=read_json(request,remote+'/v1/models',PROBE_TIMEOUT)
                 identifiers=[m.get('id') for m in data.get('data',[]) if isinstance(m,dict)]
             except urllib.error.HTTPError as e:
                 if e.code not in (404,405,501): raise
-                data=read_json(request,remote+'/api/tags',3)
+                data=read_json(request,remote+'/api/tags',PROBE_TIMEOUT)
                 identifiers=[m.get('name') for m in data.get('models',[]) if isinstance(m,dict)]
             phone_online=True
             for model in identifiers[:128]:
                 if isinstance(model,str) and 0<len(model)<=256 and not model.startswith('android:') and model not in ('auto','orahai-auto:latest') and 'embed' not in model.lower() and model not in phone:
                     phone.append(model)
+            _mark_primary_up()
         except Exception:
-            pass
-        local_online=False
-        installed=False
-        try:
-            data=read_json(request,LOCAL+'/api/tags',2)
-            local_online=True
-            installed=any(m.get('name')==FALLBACK for m in data.get('models',[]) if isinstance(m,dict))
-        except Exception:
-            pass
-        safe=memory_ok()
-        state={'iphone_online':phone_online,'iphone_models':phone,'android_online':local_online,'android_installed':installed,'android_ready':installed and safe,'android_memory_ok':safe}
-        _cache=(time.monotonic(),state)
-        return state
+            _mark_primary_down()
+    local_online=False
+    local_models=[]
+    try:
+        data=read_json(request,LOCAL+'/api/tags',2)
+        local_online=True
+        local_models=[m.get('name') for m in data.get('models',[]) if isinstance(m,dict) and isinstance(m.get('name'),str)]
+    except Exception:
+        pass
+    chosen=next((m for m in PREFERRED_LOCAL if m in local_models), None)
+    installed=chosen is not None
+    safe=memory_ok()
+    state={'iphone_online':phone_online,'iphone_models':phone,'android_online':local_online,
+           'android_installed':installed,'android_ready':installed and safe,
+           'android_memory_ok':safe,'android_model':chosen or FALLBACK,
+           'primary_circuit_open':primary_circuit_open()}
+    with _lock: _cache=(time.monotonic(),state)
+    return state
 
 def invalidate():
     global _cache
@@ -66,7 +105,7 @@ def invalidate():
 def models(state):
     result=[{'name':n,'model':n,'size':0,'provider':'iphone','details':{}} for n in state['iphone_models']]
     if state['android_ready']:
-        result.append({'name':ANDROID_ID,'model':ANDROID_ID,'size':0,'provider':'android','details':{'family':'qwen'}})
+        result.append({'name':'android:'+state.get('android_model',FALLBACK),'model':'android:'+state.get('android_model',FALLBACK),'size':0,'provider':'android','details':{'family':'local'}})
     return result
 
 class RouteError(Exception):
@@ -74,34 +113,110 @@ class RouteError(Exception):
         super().__init__(message)
         self.status=status
 
+class _Buffered:
+    """Upstream wrapper replaying bytes peeked before first-token check."""
+    def __init__(self, upstream, prefix=b''):
+        self._up=upstream; self._buf=prefix
+    def read(self, size=-1):
+        if self._buf:
+            if size is None or size<0:
+                out,self._buf=self._buf,b''
+                return out+(self._up.read() or b'')
+            out,self._buf=self._buf[:size],self._buf[size:]
+            if len(out)<size:
+                out+=self._up.read(size-len(out)) or b''
+            return out
+        return self._up.read(size)
+    def readline(self, size=-1):
+        if self._buf:
+            if b'\n' in self._buf:
+                line,self._buf=self._buf.split(b'\n',1)
+                return line+b'\n'
+            out,self._buf=self._buf,b''
+            return out+(self._up.readline(size) or b'')
+        return self._up.readline(size)
+    def close(self):
+        try: self._up.close()
+        except Exception: pass
+    def __enter__(self): return self
+    def __exit__(self,*a): self.close()
+
+def _peek_primary(upstream, stream):
+    """Return _Buffered if primary produced a valid first token/body.
+
+    Raises on error/EOF before any content so caller can fall back with
+    no duplicate reply. Mid-stream failure after content is NOT retried.
+    """
+    if not stream:
+        raw=upstream.read(2097153)
+        if not raw or len(raw)>2097152: raise ValueError('empty primary response')
+        data=json.loads(raw)
+        if isinstance(data,dict) and data.get('error'): raise ValueError('primary error')
+        content=''
+        try: content=data['choices'][0]['message']['content']
+        except Exception: pass
+        if not content: raise ValueError('primary returned no content')
+        return _Buffered(upstream, raw)
+    prefix=b''
+    deadline=time.monotonic()+PRIMARY_TIMEOUT
+    while time.monotonic()<deadline:
+        line=upstream.readline(1048577)
+        if not line: raise ValueError('primary stream ended before first token')
+        prefix+=line
+        if len(prefix)>1048576: raise ValueError('primary stream too large')
+        text=line.strip()
+        if text.startswith(b'data:'): text=text[5:].strip()
+        if not text: continue
+        if text==b'[DONE]': raise ValueError('primary stream ended before first token')
+        try: chunk=json.loads(text)
+        except Exception: continue
+        if isinstance(chunk,dict) and chunk.get('error'):
+            raise ValueError('primary error before first token')
+        part=''
+        try: part=chunk['choices'][0]['delta'].get('content') or ''
+        except Exception: pass
+        if part: return _Buffered(upstream, prefix)
+    raise ValueError('primary first-token timeout')
+
+def fit_fallback_prompt(prompt, budget=FALLBACK_PROMPT_BUDGET):
+    """Shrink long/attachment prompts to inbuilt-model context instead of
+    rejecting: keep instructions + latest turns, truncate middles."""
+    msgs=[]
+    for m in prompt:
+        if not isinstance(m,dict): continue
+        content=m.get('content')
+        if not isinstance(content,str): content='' if content is None else str(content)
+        msgs.append({'role':m.get('role','user'),'content':content})
+    if sum(len(m['content']) for m in msgs)<=budget:
+        return msgs
+    system=[m for m in msgs if m['role']=='system'][:2]
+    rest=[m for m in msgs if m['role']!='system']
+    out=[]
+    used=0
+    for m in system:
+        text=m['content'][:600]
+        out.append({'role':'system','content':text}); used+=len(text)
+    tail=[]
+    for m in reversed(rest):
+        room=budget-used-sum(len(x['content']) for x in tail)
+        if room<=0: break
+        text=m['content']
+        if len(text)>room:
+            keep=max(200,room-40)
+            text=text[:keep//2]+'\n…[trimmed for inbuilt model]…\n'+text[-keep//2:]
+        tail.append({'role':m['role'],'content':text})
+        if len(tail)>=4: break
+    return out+list(reversed(tail))
+
 @contextlib.contextmanager
-def open_chat(request,remote,selected,prompt,limit,stream,lock_path):
-    state=discover(request,remote)
-    auto=selected in ('auto','orahai-auto:latest',None)
-    candidates=state['iphone_models']
-    if not auto and selected!=ANDROID_ID and selected not in candidates:
-        raise RouteError('Selected model unavailable; choose Automatic to enable fallback',400)
-    if auto and candidates or not auto and selected in candidates:
-        m=candidates[0] if auto else selected
-        try:
-            upstream=request(remote+'/v1/chat/completions',{'model':m,'messages':prompt,'max_tokens':limit,'stream':stream},timeout=30)
-        except Exception:
-            invalidate()
-            if not auto: raise RouteError('Selected OrahAI model unavailable; choose Automatic to enable fallback')
-        else:
-            with upstream:
-                yield upstream,m,False
-            return
-    if not auto and selected!=ANDROID_ID:
-        raise RouteError('Selected OrahAI model unavailable; choose Automatic to enable fallback')
+def _fallback_chat(request,state,prompt,limit,stream,lock_path):
     if not state['android_installed']:
-        raise RouteError('OrahAI unavailable and no fallback installed')
+        raise RouteError('OrahAI unavailable and no inbuilt model installed')
     if not memory_ok():
-        raise RouteError('OrahAI unavailable; fallback paused to protect OrahDEX memory')
-    if sum(len(m.get('content','')) for m in prompt)>5000:
-        raise RouteError('Fallback supports short text chats only; reconnect OrahAI for longer requests',400)
-    # Two fallback slots so two users can stream together even when the
-    # primary engine is down; a third waits via the caller's 429 retry.
+        raise RouteError('OrahAI unavailable; inbuilt model paused to protect memory')
+    fitted=fit_fallback_prompt(prompt)
+    # Two fallback slots so two users stream together when primary is off;
+    # a third waits via the caller's fair queue/429 retry.
     guard=None
     for suffix in ('','.2'):
         candidate=open(str(lock_path)+suffix,'a')
@@ -109,13 +224,54 @@ def open_chat(request,remote,selected,prompt,limit,stream,lock_path):
             fcntl.flock(candidate,fcntl.LOCK_EX|fcntl.LOCK_NB);guard=candidate;break
         except BlockingIOError:
             candidate.close()
-    if guard is None: raise RouteError('Fallback busy; retry shortly',429)
+    if guard is None: raise RouteError('Inbuilt model busy; retry shortly',429)
+    model=state.get('android_model') or FALLBACK
+    big=model!=FALLBACK
     with guard:
         try:
-            if not memory_ok(): raise RouteError('Fallback paused to protect OrahDEX memory')
-            params={'model':FALLBACK,'messages':prompt,'stream':stream,'keep_alive':0,'options':{'num_ctx':1024,'num_predict':min(limit,160),'num_thread':2,'temperature':0.3}}
-            with request(LOCAL+'/api/chat',params,timeout=75) as upstream:
-                yield upstream,ANDROID_ID,True
+            if not memory_ok(): raise RouteError('Inbuilt model paused to protect memory')
+            params={'model':model,'messages':fitted,'stream':stream,'keep_alive':0,
+                    'options':{'num_ctx':2048 if big else 1024,
+                               'num_predict':min(limit,384 if big else 256),
+                               'num_thread':2,'temperature':0.3}}
+            try:
+                upstream=request(LOCAL+'/api/chat',params,timeout=75)
+            except Exception:
+                raise RouteError('Inbuilt model unavailable; retry shortly')
+            with upstream:
+                yield upstream,'android:'+model,True
         finally:
             fcntl.flock(guard,fcntl.LOCK_UN)
 
+@contextlib.contextmanager
+def open_chat(request,remote,selected,prompt,limit,stream,lock_path):
+    state=discover(request,remote)
+    auto=selected in ('auto','orahai-auto:latest',None)
+    candidates=state['iphone_models']
+    fallback_id='android:'+(state.get('android_model') or FALLBACK)
+    if not auto and not str(selected).startswith('android:') and selected not in candidates:
+        # A stored/legacy primary selection must not dead-end when that
+        # device is off: treat it as Automatic so fallback can answer.
+        auto=True
+    if candidates and (auto or selected in candidates):
+        m=candidates[0] if auto else selected
+        upstream=None
+        try:
+            upstream=request(remote+'/v1/chat/completions',{'model':m,'messages':prompt,'max_tokens':limit,'stream':stream},timeout=PRIMARY_TIMEOUT)
+            buffered=_peek_primary(upstream,stream)
+        except Exception:
+            _mark_primary_down()
+            try:
+                if upstream is not None: upstream.close()
+            except Exception: pass
+            if not auto:
+                raise RouteError('Selected OrahAI model unavailable; choose Automatic to enable fallback')
+            # fall through to inbuilt Termux model, refreshing local state
+            state=discover(request,remote,force=True)
+        else:
+            _mark_primary_up()
+            with buffered:
+                yield buffered,m,False
+            return
+    with _fallback_chat(request,state,prompt,limit,stream,lock_path) as result:
+        yield result

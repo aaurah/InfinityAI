@@ -209,7 +209,7 @@ def provider_status():
  return cache_set('provider-status',local_get('/api/provider-status'),15)
 def _actual_models(st):
  names=list(st.get('iphone_models') or [])
- if st.get('android_ready'):names.append('android:qwen2.5:0.5b')
+ if st.get('android_ready'):names.append('android:'+str(st.get('android_model') or 'qwen2.5:0.5b'))
  return names
 def public_model_map():
  # Opaque public aliases: raw engine model ids / device names never leave
@@ -374,7 +374,7 @@ class H(http.server.BaseHTTPRequestHandler):
     st=provider_status(); aliases=list(public_model_map())
     # Minimised, branded guest view: opaque aliases + neutral status
     # fields only — no raw model ids or device names.
-    providers={'online':bool(st.get('iphone_online')),'model_count':len(st.get('iphone_models') or []),'fallback_ready':bool(st.get('android_ready')),'fallback_installed':bool(st.get('android_installed'))}
+    providers={'online':bool(st.get('iphone_online') or st.get('android_ready')),'model_count':len(st.get('iphone_models') or []),'fallback_ready':bool(st.get('android_ready')),'fallback_installed':bool(st.get('android_installed'))}
     return self.response(200,{'models':['auto']+aliases,'installed':aliases,'providers':providers,'local':True})
    except Exception:return self.err(503,'Models unavailable')
   return self.err(403,'Owner access required')
