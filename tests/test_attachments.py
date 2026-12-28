@@ -76,12 +76,12 @@ check('svg label extracted', 'Label' in text)
 z = make_zip({'notes.txt': 'inside zip text', '../evil.txt': 'pwned', '/abs.txt': 'pwned2'})
 st, text, note = A.extract(z, 'a.zip', 'zip', 20000)
 check('zip inner text extracted', 'inside zip text' in text)
-check('zip traversal skipped', 'pwned' not in text and 'unsafe path' in text)
+check('zip traversal skipped', 'pwned' not in text and 'unsafe-path' in text)
 
-# zip bomb guard: high ratio large entry
+# zip bomb guard: high-ratio entry skipped, never decompressed into context
 bomb = make_zip({'big.txt': b'A' * (5 * 1024**2)})
 st, text, note = A.extract(bomb, 'b.zip', 'zip', 20000)
-check('zip bomb rejected', st == 'failed', f'{st} {note}')
+check('zip bomb entry skipped', 'AAAA' not in text and 'zip-bomb-ratio' in text, f'{st} {note}')
 
 # XML entity attack rejected
 evil_docx = make_zip({'word/document.xml':

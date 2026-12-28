@@ -622,7 +622,7 @@ class H(http.server.BaseHTTPRequestHandler):
   if att_ids:
    if not attachments:return self.err(503,'Attachments unavailable')
    owner,_c=attachment_owner(self)
-   att_context=attachments.context_for(att_ids,owner,chat_principal(self))
+   att_context=attachments.context_for(att_ids,owner,chat_principal(self),d.get('message','') if isinstance(d.get('message',''),str) else '')
    if att_context is None:return self.err(400,'Invalid or expired attachment')
   prompt=d.get('message','')
   if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=12000:return self.err(400,'Enter 1–12000 characters')
@@ -755,7 +755,7 @@ class H(http.server.BaseHTTPRequestHandler):
     if att_context:msgs.append({'role':'system','content':att_context})
     user_msg={'role':'user','content':prompt}
     if images:user_msg['images']=images
-    req={'model':model,'messages':msgs+[user_msg],'stream':streaming,'max_tokens':1024,'web_enabled':d.get('web_search') is True and not att_ids}
+    req={'model':model,'messages':msgs+[user_msg],'stream':streaming,'max_tokens':2048 if att_ids else 1024,'web_enabled':d.get('web_search') is True and not att_ids}
     # Compose both tranches: internal token (H1, when configured) AND the
     # HMAC-signed session principal (C1). The token authenticates this
     # service; it must never upgrade a guest/account principal to owner.
