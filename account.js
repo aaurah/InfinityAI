@@ -1,11 +1,12 @@
+if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{value:function(i){i=Math.trunc(i)||0;return this[i<0?this.length+i:i]},configurable:true,writable:true});
 const $=id=>document.getElementById(id);let chats=[],current=null,controller=null,attachment='',remember=true,saveTimer=null,images=[];
-try{remember=localStorage.getItem('orah-remember')!=='0';if(remember){let stored=JSON.parse(localStorage.getItem('orah-chats')||'[]');if(Array.isArray(stored))chats=stored.filter(c=>c&&typeof c.title==='string'&&Array.isArray(c.messages));current=null;}}catch{}
-function growthIntent(text){return /^(?:please\s+)?(?:develop\s+your\s*self|self[- ]develop|improve\s+your\s*self|growth\s+(?:status|dashboard)|develop\s+orahai)[.!?\s]*$/i.test(text.trim())}
+try{remember=localStorage.getItem('orah-remember')!=='0';if(remember){let stored=JSON.parse(localStorage.getItem('orah-chats')||'[]');if(Array.isArray(stored))chats=stored.filter(c=>c&&typeof c.title==='string'&&Array.isArray(c.messages));current=chats.find(c=>c.messages.some(m=>m.backgroundKey))||chats.find(c=>c.id===localStorage.getItem('orah-active'))||null;}}catch{}
+function growthIntent(text){const q=text.trim();if(q.length>180||/[\r\n]/.test(q))return false;return /^(?:please\s+)?(?:(?:check|show|report|get)\s+(?:(?:me|your|the|current)\s+)*(?:self[- ]growth|growth engine|growth|learning engine|chat learning|coding learning|automatic release)(?:\s+(?:status|progress))?|(?:self[- ]growth|growth engine|growth|learning engine|chat learning|coding learning|automatic release)\s+(?:status|progress))[.!?]*$/i.test(q);}
 async function showGrowthStatus(prompt){
  if(controller)return;
  if(!current){current={id:crypto.randomUUID(),title:'OrahAI development',messages:[]};chats.unshift(current)}
  $('message').value='';add('user',prompt);const entry={role:'assistant',content:'Checking Growth Engine…',model:'Growth Engine'};current.messages.push({role:'user',content:prompt},entry);const a=add('assistant',entry.content,entry.model);save();
- try{const r=await fetch('/account/growth');if(!r.ok)throw Error('Unavailable');const g=await r.json();entry.content='Growth Engine v'+g.version+' is running. Current phase: '+g.phase+'. Monitoring cycles: '+g.cycles+'. Staged proposals: '+g.proposals+'. Released improvements: '+g.releases+'. Development runs in the background; new releases require approval.'}catch{entry.content='Growth Engine status is temporarily unavailable. No development action was confirmed.'}
+ try{const r=await fetch('/account/growth',{cache:'no-store'});if(!r.ok)throw Error('Unavailable');const g=await r.json();entry.content='Growth Engine v'+g.version+' is running. Current phase: '+g.phase+'. Monitoring cycles: '+g.cycles+'. Staged proposals: '+g.proposals+'. Released improvements: '+g.releases+'. '+(g.learning?'Chat and coding knowledge evaluation: '+g.learning.evaluations+' completed; '+g.learning.knowledge+' stored lessons; baseline passes '+g.learning.baseline_pass+'; assisted passes '+g.learning.assisted_pass+'. Model weights unchanged.':'Learning statistics unavailable.')+' Release policy: '+(g.policy||'Unknown')+'.'}catch{entry.content='Growth Engine status is temporarily unavailable. No development action was confirmed.'}
  a.content.textContent=entry.content;const link=document.createElement('a');link.href='/growth';link.target='_blank';link.rel='noopener';link.textContent='Open Growth Dashboard';a.row.append(link);actions(a);save();list();status('Development status checked');
 }
 function chatCommand(text){
@@ -39,13 +40,20 @@ function scheduleSave(){if(!saveTimer)saveTimer=setTimeout(()=>{saveTimer=null;s
 window.addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 function chatMenu(c){
  if(controller)return status('Stop the active response first');
- const dlg=$('chatMenuDialog');$('chatMenuTitle').textContent=c.title;
+ const dlg=$('chatMenuDialog');for(const b of dlg.querySelectorAll('button')){b.hidden=false;b.disabled=false;}$('chatMenuTitle').textContent=c.title;
+ $('chatNew').onclick=()=>{dlg.close();newChat()};
+ $('chatShare').onclick=async()=>{if(!confirm('Share this conversation text with another app?'))return;const text=c.messages.map(m=>m.role+': '+m.content).join('\n\n');try{if(navigator.share)await navigator.share({title:c.title,text});else{await navigator.clipboard.writeText(text);status('Conversation copied')}}catch(e){if(e.name!=='AbortError')status('Sharing unavailable; use Export')}dlg.close()};
+ $('chatPin').textContent=c.pinned?'Unpin chat':'Pin chat';$('chatPin').onclick=()=>{c.pinned=!c.pinned;save();list();dlg.close()};
+ $('chatProject').onclick=()=>{const name=prompt('Project name (empty removes project)',c.project||'');if(name!==null){c.project=name.trim().slice(0,80);save();list()}dlg.close()};
+ $('chatArchive').textContent=c.archived?'Restore from archive':'Archive';$('chatArchive').onclick=()=>{c.archived=!c.archived;if(c.archived&&current===c)current=null;save();dlg.close();render()};
+ $('chatFiles').onclick=()=>{dlg.close();const d=document.createElement('dialog');const title=document.createElement('h3');title.textContent='Uploaded images';d.append(title);let count=0;for(const m of c.messages)for(const src of m.images||[]){d.append(imageThumb(src));count++}if(!count)d.append('No stored images in this chat.');const b=document.createElement('button');b.textContent='Close';b.onclick=()=>d.close();d.append(b);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal()};
+ $('chatFind').onclick=()=>{dlg.close();const q=prompt('Find in conversation');if(!q)return;current=c;render();closeSidebar();const matches=[...$('messages').children].filter(e=>e.textContent.toLowerCase().includes(q.toLowerCase()));if(matches.length){matches[0].scrollIntoView({block:'center'});matches[0].animate([{outline:'2px solid #a6edbd'},{outline:'2px solid transparent'}],{duration:2500});status(matches.length+' matching messages')}else status('No matching messages')};
  $('chatRename').onclick=()=>{const name=prompt('Conversation name',c.title);if(name&&name.trim()){c.title=name.trim().slice(0,120);save();list()}dlg.close()};
  $('chatExport').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c.messages.map(m=>m.role+': '+m.content).join('\n\n')],{type:'text/plain'}));a.download='orahai-chat.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);dlg.close()};
  $('chatDelete').onclick=()=>{if(!confirm('Permanently delete this conversation?'))return;chats=chats.filter(x=>x!==c);if(current===c)current=chats[0]||null;try{localStorage.setItem('orah-chats',JSON.stringify(chats));localStorage.setItem('orah-active',current?.id||'')}catch{status('Unable to update browser storage')}dlg.close();render()};
  $('chatMenuCancel').onclick=()=>dlg.close();dlg.showModal();
 }
-function list(){let q=$('filter').value.toLowerCase();$('chats').replaceChildren();for(let c of chats.filter(c=>c.title.toLowerCase().includes(q))){let b=document.createElement('button');b.textContent=c.title;b.className=c===current?'active':'';let timer,held=false,x,y;const cancel=()=>clearTimeout(timer);b.onpointerdown=e=>{held=false;x=e.clientX;y=e.clientY;if(e.button===0)timer=setTimeout(()=>{held=true;chatMenu(c)},550)};b.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()};b.onpointerup=cancel;b.onpointercancel=cancel;b.onpointerleave=cancel;b.oncontextmenu=e=>{e.preventDefault();cancel();held=true;if(!$('chatMenuDialog').open)chatMenu(c)};b.onclick=()=>{if(held){held=false;return}if(!controller){current=c;save();render();closeSidebar()}};let row=document.createElement('div');row.className='chatMenuRow';let more=document.createElement('button');more.type='button';more.textContent='⋯';more.setAttribute('aria-label','Conversation options');more.onclick=()=>chatMenu(c);row.append(b,more);$('chats').append(row)}}
+function list(){let q=$('filter').value.toLowerCase();$('chats').replaceChildren();for(let c of chats.filter(c=>(!c.archived||q==='archive')&&(q==='archive'?c.archived:(c.title+' '+(c.project||'')).toLowerCase().includes(q))).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned))){let b=document.createElement('button');b.textContent=(c.pinned?'📌 ':'')+(c.project?'['+c.project+'] ':'')+c.title;b.className=c===current?'active':'';let timer,held=false,x,y;const cancel=()=>clearTimeout(timer);b.onpointerdown=e=>{held=false;x=e.clientX;y=e.clientY;if(e.button===0)timer=setTimeout(()=>{held=true;chatMenu(c)},550)};b.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()};b.onpointerup=cancel;b.onpointercancel=cancel;b.onpointerleave=cancel;b.oncontextmenu=e=>{e.preventDefault();cancel();held=true;if(!$('chatMenuDialog').open)chatMenu(c)};b.onclick=()=>{if(held){held=false;return}if(!controller){current=c;save();render();closeSidebar()}};let row=document.createElement('div');row.className='chatMenuRow';let more=document.createElement('button');more.type='button';more.textContent='⋯';more.setAttribute('aria-label','Conversation options');more.onclick=()=>chatMenu(c);row.append(b,more);$('chats').append(row)}}
 
 function newChat(){if(controller)return;current=null;save();attachment='';images=[];$('attachment').hidden=true;$('message').value='';render();closeSidebar()}
 function imageThumb(src){const b=document.createElement('button');b.className='imageThumb';b.type='button';const img=document.createElement('img');img.src=src;img.alt='Attached image';b.append(img);b.onclick=()=>{$('fullImage').src=src;$('imageViewer').showModal()};return b}
@@ -119,45 +127,89 @@ async function compress(file){if(file.size>12000000)throw Error('Image exceeds 1
 $('attach').onclick=()=>$('file').click();$('file').onchange=async()=>{if(controller)return;for(const f of $('file').files){try{if(f.type.startsWith('image/')){if(images.length>=4)throw Error('Maximum four images');const src=await compress(f);if(src.length>1000023)throw Error('Compressed image too large');images.push(src)}else{if(f.size>6000)throw Error('Text attachment exceeds 6 KB');attachment=(await f.text()).slice(0,1000)}}catch(e){status(e.message)}}$('file').value='';showAttachments()};
 
 let Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(Recognition){$('voice').hidden=false;$('voice').onclick=()=>{let r=new Recognition();r.onresult=e=>{$('message').value+=e.results[0][0].transcript};r.onerror=()=>status('Voice unavailable');r.start()}};
-const orahModes={auto:'Orah Nexus',fast:'Orah Pulse',reason:'Orah Cortex',code:'Orah Forge',multi:'Orah Synapse'};
-function brandedModel(m){if(/^(moondream|llava|bakllava|granite.*vision|gemma3:4b|local OCR)/i.test(m))return 'Orah Prism';if(/coder/i.test(m))return 'Orah Forge';if(/^(deepseek|llama3|qwen3)/i.test(m))return 'Orah Cortex';if(/^(qwen|gemma|smollm|tinyllama|mistral)/i.test(m))return 'Orah Pulse';return m}
-$('model').replaceChildren(...Object.entries(orahModes).map(([v,n])=>new Option(n,v)));
-$('model').onchange=()=>{$('mode').value=$('model').value};
-$('mode').onchange=()=>{$('model').value=$('mode').value};
+const orahModes={auto:'Automatic · iPhone'};
+function brandedModel(m){return m}
+function orahTimeout(ms){const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}
+async function refreshIphoneModels(){
+ try{
+  const r=await fetch('/account/models',{cache:'no-store',signal:orahTimeout(8000)});if(!r.ok)throw Error();
+  const j=await r.json(),p=j.providers||{},prev=$('model').value,select=$('model');
+  const label=p.iphone_online&&p.iphone_models&&p.iphone_models.length?'Automatic · iPhone ready':p.android_ready?'Automatic · Android fallback':p.android_installed?'Automatic · memory guard':'Automatic · AI offline';
+  const options=[new Option(label,'auto')].concat((j.installed||[]).map(m=>new Option(m.indexOf('android:')===0?'Android · '+m.slice(8):m,m)));
+  select.replaceChildren(...options);
+  if(options.some(o=>o.value===prev))select.value=prev;
+  const connection=$('online');if(connection){connection.title=p.iphone_online?'iPhone reachable':p.android_ready?'Android fallback ready':p.android_installed?'Android memory guard active':'AI engines offline';connection.setAttribute('aria-label',connection.title);}
+  if(!controller)status(p.iphone_online&&p.iphone_models&&p.iphone_models.length?'iPhone AI connected':p.android_ready?'iPhone offline · Android fallback ready':p.android_installed?'iPhone offline · Android paused to protect OrahDEX':'AI offline · open the iPhone app');
+ }catch(e){if(!controller)status('AI connection unavailable · retrying');}
+}
+$('model').replaceChildren(new Option('Automatic · Checking AI','auto'));
+$('model').onchange=()=>{$('mode').value='auto'};
+$('mode').onchange=()=>{$('mode').value='auto'};
+setTimeout(refreshIphoneModels,0);setInterval(refreshIphoneModels,10000);
 $('stop').onclick=()=>controller?.abort();$('message').onkeydown=null;
-$('send').onsubmit=async e=>{e.preventDefault();if(controller)return;let text=$('message').value.trim();if(!text&&!attachment&&!images.length)return;if(!attachment&&!images.length&&/\binstall\b/i.test(text)&&/\btermux\b/i.test(text)&&!/\b(how to|how do|explain|tutorial)\b/i.test(text)){const allowed=['jq','tree','ripgrep','nano','file','nodejs-lts','git','python','curl','openssh','wget','termux-services','zip','unzip'];const target=text.match(/\binstall\s+([a-z0-9-]+)/i)?.[1]?.toLowerCase();if(allowed.includes(target)){await installChat('@termux install '+target);return}if(!current){current={id:crypto.randomUUID(),title:text.slice(0,45),messages:[]};chats.unshift(current)}current.messages.push({role:'user',content:text},{role:'assistant',model:'Termux action router',content:target&&target!=='it'?'Installation target is not in the approved package list: '+target+'. No command executed.':'Which package should I install? Please provide its exact name. No command executed.'});$('message').value='';save();render();status('Ready');return}if(!attachment&&!images.length){const data=explicitGraph(text);if(data){directGraph(text,data);return}}if(!attachment&&!images.length&&/^(?:please\s+)?(?:where (?:is|are)|show|make|create|draw|generate|give me|display|add|convert)\b/i.test(text)&&/\b(chart|graph|plot)\b/i.test(text)){const last=current?.messages.slice().reverse().find(m=>m.role==='assistant');const rows=(last?.content||'').split('\n').filter(l=>/^\|/.test(l)).map(l=>l.split('|').slice(1,-1).map(x=>x.trim())).filter(c=>c.length===2&&/^\d+(?:,\d{3})*(?:\.\d+)?$/.test(c[1]));if(rows.length>=2&&last.model==='Graph Engine'){directGraph(text,rows.map(c=>[c[0],Number(c[1].replace(/,/g,''))]));return}const prior=(current?.messages||[]).filter(m=>m.role==='user'&&/population|statistics|how many|compare|price|growth/i.test(m.content)).at(-1);if(prior){const clarification=(current?.messages||[]).filter(m=>m.role==='user'&&/^(?:in )?(?:india|pakistan)[.! ]*$/i.test(m.content)).at(-1);$('message').value='Search on web: '+prior.content+(clarification?' '+clarification.content:'')+'; retrieve comparable dated figures for visualization';$('send').requestSubmit();return}if(!current){current={id:crypto.randomUUID(),title:text.slice(0,45),messages:[]};chats.unshift(current)}current.messages.push({role:'user',content:text},{role:'assistant',model:'Graph Engine',content:'I need comparable numeric values for this chart. The previous answer does not contain a validated dataset. Please supply category values or a source table. I will not invent numbers.'});$('message').value='';save();render();status('Ready');return}if(!attachment&&!images.length&&/\b(?:crypto(?:currenc(?:y|ies))?|coins?)\b/i.test(text)&&/\b(?:chart|graph|top)\b/i.test(text)&&!/\b(?:historical|history|portfolio|yesterday|last year|forecast|predict)\b/i.test(text)){await marketChart(text);return}if(!attachment&&!images.length){const recent=(current?.messages||[]).slice(-6);const termuxContext=recent.some(m=>/Termux MCP|MCP connection diagnostic|Termux action router/i.test(m.model||'')||m.role==='user'&&/\btermux\b/i.test(m.content));if(termuxContext&&/^(?:please\s+)?(?:connection details|connection status|check connection|retest|deep audit|full audit|audit all|audit|system status|ping|battery|storage)[.!?]*$/i.test(text)){if(/audit|system status|battery|storage/i.test(text)&&termuxCredential()){await termuxChat('@termux '+(/battery/i.test(text)?'battery':/storage/i.test(text)?'storage':'audit all'));return}await publicTermuxCheck(text);return}}if(!attachment&&!images.length&&termuxConnectionIntent(text)){await publicTermuxCheck(text);return}if(!attachment&&!images.length&&termuxInstallIntent(text)){await installChat(text);return}if(!attachment&&!images.length&&/^(?:@termux\s+)?(?:install\b|pkg\s+install\b)/i.test(text)&&(/termux/i.test(text)||/^pkg\s+install/i.test(text))){await installChat(text);return}if(!attachment&&!images.length&&/^(?:@?(?:termux|turmux|termx)\s+(?:audit(?: all)?|status|health|ping|battery|storage)|(?:audit|check)\s+(?:my\s+)?(?:termux|turmux|termx)(?:\s+system)?)[.!?]?$/i.test(text)){const q=text.replace(/[.!?]+$/,'').match(/\b(audit(?: all)?|status|health|ping|battery|storage)\b/i);await termuxChat('@termux '+(q?q[0]:'audit'));return}if(!attachment&&!images.length&&/^@termux\b/i.test(text)){await termuxChat(text);return}if(!attachment&&!images.length&&growthIntent(text)){await showGrowthStatus(text);return}if(!attachment&&!images.length){const cmd=chatCommand(text);if(cmd){handleChatCommand(cmd);return}}let sentImages=images.slice();let prompt=((text||'Describe the attached images')+(attachment?'\n\nAttached text:\n'+attachment:'' )).slice(0,2000);if(!current){current={id:crypto.randomUUID(),title:(text||'Attachment').slice(0,45),messages:[]};chats.unshift(current)}let history=current.messages.slice(-4).map(m=>({role:m.role,content:m.content.slice(0,2000)}));let b=e.target.querySelector('[type=submit]');controller=new AbortController();b.disabled=true;$('stop').hidden=false;status('Thinking…');add('user',prompt,'',sentImages);let a=add('assistant','');let pending={role:'assistant',content:'',model:'',interrupted:true};current.messages.push({role:'user',content:prompt,images:sentImages},pending);save();list();$('message').value='';attachment='';images=[];$('attachment').hidden=true;
-let failed=false,model='',segments=0,continuous=!sentImages.length&&shouldContinue(prompt),requestedMode=$('mode').value,requestedModel='auto';
+function deviceClockAnswer(prompt, now=new Date()){
+ const q=prompt.toLowerCase().replace(/[’‘]/g,"'").replace(/[.!?]+$/,'').trim();
+ const time=/^(?:what(?:'s| is) (?:the |current |local )?time(?: now)?|(?:current|local) time|time now|tell me the time)$/i.test(q);
+ const date=/^(?:what(?:'s| is) (?:the |today's |current )?date(?: today)?|what day is it(?: today)?|today's date|current date)$/i.test(q);
+ if(!time&&!date)return null;
+ const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+ const day=new Intl.DateTimeFormat(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(now);
+ const clock=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'}).format(now);
+ return (time?'The current local time is '+clock+'.\n'+day: 'Today is '+day+'.')+'\nTimezone: '+zone+'\nSource: your device clock.';
+}
+$('send').onsubmit=async e=>{e.preventDefault();if(controller)return;let text=$('message').value.trim();if(!text&&!attachment&&!images.length)return;if(!attachment&&!images.length&&/^(?:please\s+)?(?:connect|add|setup|set up|configure|open)\s+(?:to\s+)?(?:mcp\s+github|github\s+mcp)(?:\s+server)?[.!?]*$/i.test(text)){const i=savedMcp.findIndex(x=>x.url==='https://api.githubcopilot.com/mcp/');renderMcpList(i>=0?'saved:'+i:'custom');loadMcp();if(i<0){$('mcpName').value='GitHub';$('mcpUrl').value='https://api.githubcopilot.com/mcp/';document.querySelector('input[name=mcpAuth][value="bearer"]').checked=true;syncMcpAuth()}$('message').value='';$('mcpDialog').showModal();status('GitHub MCP: authorize and connect in settings');return;}if(!attachment&&!images.length&&/^(?:please\s+)?(?:@?termux\s+(?:update|upgrade)|(?:update|upgrade)\s+(?:my\s+)?termux)(?:\s+(?:for me|please))*[.!?]*$/i.test(text)){await upgradeChat(text);return}if(!attachment&&!images.length){const answer=deviceClockAnswer(text);if(answer){if(!current){current={id:crypto.randomUUID(),title:text.slice(0,45),messages:[]};chats.unshift(current)}current.messages.push({role:'user',content:text},{role:'assistant',model:'Device clock',content:answer});$('message').value='';save();render();status('Ready');return}}if(!attachment&&!images.length&&/\binstall\b/i.test(text)&&/\btermux\b/i.test(text)&&!/\b(how to|how do|explain|tutorial)\b/i.test(text)){const allowed=['jq','tree','ripgrep','nano','file','nodejs-lts','git','python','curl','openssh','wget','termux-services','zip','unzip','nginx'];const target=text.match(/\binstall\s+([a-z0-9-]+)/i)?.[1]?.toLowerCase();if(allowed.includes(target)){await installChat('@termux install '+target);return}if(!current){current={id:crypto.randomUUID(),title:text.slice(0,45),messages:[]};chats.unshift(current)}current.messages.push({role:'user',content:text},{role:'assistant',model:'Termux action router',content:target&&target!=='it'?'Installation target is not in the approved package list: '+target+'. No command executed.':'Which package should I install? Please provide its exact name. No command executed.'});$('message').value='';save();render();status('Ready');return}if(!attachment&&!images.length){const data=explicitGraph(text);if(data){directGraph(text,data);return}}if(!attachment&&!images.length&&/^(?:please\s+)?(?:where (?:is|are)|show|make|create|draw|generate|give me|display|add|convert)\b/i.test(text)&&/\b(chart|graph|plot)\b/i.test(text)){const last=current?.messages.slice().reverse().find(m=>m.role==='assistant');const rows=(last?.content||'').split('\n').filter(l=>/^\|/.test(l)).map(l=>l.split('|').slice(1,-1).map(x=>x.trim())).filter(c=>c.length===2&&/^\d+(?:,\d{3})*(?:\.\d+)?$/.test(c[1]));if(rows.length>=2&&last.model==='Graph Engine'){directGraph(text,rows.map(c=>[c[0],Number(c[1].replace(/,/g,''))]));return}const prior=(current?.messages||[]).filter(m=>m.role==='user'&&/population|statistics|how many|compare|price|growth/i.test(m.content)).at(-1);if(prior){const clarification=(current?.messages||[]).filter(m=>m.role==='user'&&/^(?:in )?(?:india|pakistan)[.! ]*$/i.test(m.content)).at(-1);$('message').value='Search on web: '+prior.content+(clarification?' '+clarification.content:'')+'; retrieve comparable dated figures for visualization';$('send').requestSubmit();return}if(!current){current={id:crypto.randomUUID(),title:text.slice(0,45),messages:[]};chats.unshift(current)}current.messages.push({role:'user',content:text},{role:'assistant',model:'Graph Engine',content:'I need comparable numeric values for this chart. The previous answer does not contain a validated dataset. Please supply category values or a source table. I will not invent numbers.'});$('message').value='';save();render();status('Ready');return}if(!attachment&&!images.length&&/\b(?:crypto(?:currenc(?:y|ies))?|coins?)\b/i.test(text)&&/\b(?:chart|graph|top)\b/i.test(text)&&!/\b(?:historical|history|portfolio|yesterday|last year|forecast|predict)\b/i.test(text)){await marketChart(text);return}if(!attachment&&!images.length){const recent=(current?.messages||[]).slice(-6);const termuxContext=recent.some(m=>/Termux MCP|MCP connection diagnostic|Termux action router/i.test(m.model||'')||m.role==='user'&&/\btermux\b/i.test(m.content));if(termuxContext&&/^(?:please\s+)?(?:connection details|connection status|check connection|retest|deep audit|full audit|audit all|audit|system status|ping|battery|storage)[.!?]*$/i.test(text)){if(/audit|system status|battery|storage/i.test(text)&&termuxCredential()){await termuxChat('@termux '+(/battery/i.test(text)?'battery':/storage/i.test(text)?'storage':'audit all'));return}await publicTermuxCheck(text);return}}if(!attachment&&!images.length&&termuxConnectionIntent(text)){await publicTermuxCheck(text);return}if(!attachment&&!images.length&&termuxInstallIntent(text)){await installChat(text);return}if(!attachment&&!images.length&&/^(?:@termux\s+)?(?:install\b|pkg\s+install\b)/i.test(text)&&(/termux/i.test(text)||/^pkg\s+install/i.test(text))){await installChat(text);return}if(!attachment&&!images.length&&/^(?:@?(?:termux|turmux|termx)\s+(?:audit(?: all)?|status|health|ping|battery|storage)|(?:audit|check)\s+(?:my\s+)?(?:termux|turmux|termx)(?:\s+system)?)[.!?]?$/i.test(text)){const q=text.replace(/[.!?]+$/,'').match(/\b(audit(?: all)?|status|health|ping|battery|storage)\b/i);await termuxChat('@termux '+(q?q[0]:'audit'));return}if(!attachment&&!images.length&&/^@termux\b/i.test(text)){await termuxChat(text);return}if(!attachment&&!images.length&&growthIntent(text)){await showGrowthStatus(text);return}if(!attachment&&!images.length){const cmd=chatCommand(text);if(cmd){handleChatCommand(cmd);return}}let sentImages=images.slice();let prompt=((text||'Describe the attached images')+(attachment?'\n\nAttached text:\n'+attachment:'' ));if(prompt.length>12000){status('Message exceeds 12000 characters. Split it into parts.');return}if(!current){current={id:crypto.randomUUID(),title:(text||'Attachment').slice(0,45),messages:[]};chats.unshift(current)}let history=current.messages.slice(-8).map(m=>({role:m.role,content:m.content.slice(-12000)}));let b=e.target.querySelector('[type=submit]');controller=new AbortController();b.disabled=true;$('stop').hidden=false;status('Thinking…');add('user',prompt,'',sentImages);let a=add('assistant','');let pending={role:'assistant',content:'',model:'',interrupted:true};current.messages.push({role:'user',content:prompt,images:sentImages},pending);save();list();$('message').value='';attachment='';images=[];$('attachment').hidden=true;
+let failed=false,model='',segments=0,continuous=!sentImages.length&&shouldContinue(prompt),requestedMode='auto',requestedModel=$('model').value||'auto';
 try{
  while(!controller.signal.aborted){
   const follow=segments>0;
-  const payload={message:follow?'Continue with NEW material from the last sentence, progressing the plot or task. Do not repeat or recap. Segment '+(segments+1)+'. Original request: '+prompt.slice(0,900):prompt,mode:requestedMode,model:requestedModel,images:follow?[]:sentImages.map(x=>x.split(',')[1]),history:follow?[{role:'user',content:prompt.slice(0,2000)},{role:'assistant',content:a.content.textContent.slice(-2000)}]:history,continuous};
-  let r;
-  for(let attempt=0;attempt<5;attempt++){
-   r=await fetch('/account/chat-stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
-   if(r.ok)break;
-   let err=(await r.json()).error||'Request failed';
-   if(!continuous||r.status!==429||attempt===4)throw Error(err);
-   status('Waiting for available AI resources…');
-   await new Promise((resolve,reject)=>{let t=setTimeout(resolve,4000*(attempt+1));controller.signal.addEventListener('abort',()=>{clearTimeout(t);reject(new DOMException('Stopped','AbortError'))},{once:true})});
+  const payload={message:follow?'Continue with NEW material from the last sentence, progressing the plot or task. Do not repeat or recap. Segment '+(segments+1)+'. Original request: '+prompt:prompt,mode:requestedMode==='agent'?'reason':requestedMode,agent:requestedMode==='agent',model:requestedModel,images:follow?[]:sentImages.map(x=>x.split(',')[1]),history:follow?[{role:'user',content:prompt},{role:'assistant',content:a.content.textContent.slice(-2000)}]:history,continuous};
+  const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+  pending.backgroundKey=key;pending.backgroundPayload=payload;pending.backgroundBase=pending.content;save();
+  let offset=0,done=false,started=false;
+  async function bg(action,data){const r=await fetch('/account/background-'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,...data})});if(!r.ok)throw Error('Background HTTP '+r.status);return r.json()}
+  const stop=()=>{bg('stop',{}).catch(()=>{})};controller.signal.addEventListener('abort',stop,{once:true});
+  while(!controller.signal.aborted){
+   let result;
+   try{result=await bg(started?'poll':'start',started?{offset}:{payload,offset});started=true}catch(e){if(/HTTP (400|403|404|429|503)/.test(e.message))throw e;status('Reconnecting to background generation…');await new Promise(r=>setTimeout(r,2500));continue}
+   for(const z of result.events){offset++;if(z.model){model=z.model;a.label.textContent='OrahAI · '+(brandedModel(model))}if(z.phase)status(z.phase);if(z.delta){a.content.textContent+=z.delta;pending.content=a.content.textContent;pending.model=model;scheduleSave();$('chat').scrollTop=$('chat').scrollHeight}if(z.error)throw Error(z.error);if(z.done){if(!pending.content.trim())throw Error('Model returned no answer');done=true}}
+   if(result.finished)break;
+   await new Promise(r=>setTimeout(r,1000));
   }
-  let rd=r.body.getReader(),dec=new TextDecoder(),buf='',done=false;
-  while(true){let x=await rd.read();if(x.done)break;buf+=dec.decode(x.value,{stream:true});let lines=buf.split('\n');buf=lines.pop();for(let l of lines){if(!l)continue;let z=JSON.parse(l);if(z.model){model=z.model;a.label.textContent='OrahAI · '+(sentImages.length?'Orah Prism':orahModes[requestedMode]||brandedModel(model))}if(z.phase)status(z.phase);if(z.delta){a.content.textContent+=z.delta;pending.content=a.content.textContent;pending.model=model;scheduleSave();$('chat').scrollTop=$('chat').scrollHeight}if(z.error)throw Error(z.error);if(z.done)done=true}}
+  controller.signal.removeEventListener('abort',stop);
   if(!done)throw Error('Response interrupted');
+  delete pending.backgroundKey;delete pending.backgroundPayload;delete pending.backgroundBase;save();
   segments++;
   if(!continuous)break;
   if(segments>=200){status('Safety pause after 200 segments; send Continue to resume');break}
   a.content.textContent+='\n\n';pending.content=a.content.textContent;save();status('Continuing automatically · segment '+(segments+1));await new Promise(r=>setTimeout(r,800));
  }
-}catch(e){failed=true;status(e.name==='AbortError'?'Stopped by you':'Response interrupted — use Continue or Retry');if(!a.content.textContent){a.content.textContent=e.name==='AbortError'?'Stopped':e.message;$('message').value=text}}
-finally{if(pending.content.trim()){pending.model=sentImages.length?'Orah Prism':(orahModes[requestedMode]||brandedModel(model));actions(a)}pending.interrupted=failed||controller.signal.aborted||segments===0;if(pending.interrupted)resumeActions(a,pending,prompt);if(pending.content)formatAnswer(a);save();list();if(controller.signal.aborted)status('Stopped by you');else if(!failed&&!continuous&&segments>0)status('Ready');controller=null;b.disabled=false;$('stop').hidden=true}};
+}catch(e){failed=true;status(e.name==='AbortError'?'Stopped by you':'Response interrupted — use Continue or Retry');if(!a.content.textContent){a.content.textContent=e.name==='AbortError'?'Stopped':e.message;pending.content=a.content.textContent;$('message').value=text}}
+finally{delete pending.backgroundKey;delete pending.backgroundPayload;delete pending.backgroundBase;if(pending.content.trim()){pending.model=sentImages.length?'Orah Prism':(brandedModel(model));actions(a)}pending.interrupted=failed||controller.signal.aborted||segments===0;if(pending.interrupted)resumeActions(a,pending,prompt);if(pending.content)formatAnswer(a);save();list();if(controller.signal.aborted)status('Stopped by you');else if(!failed&&!continuous&&segments>0)status('Ready');controller=null;b.disabled=false;$('stop').hidden=true}};
 
 render();
+async function recoverBackground(){
+ const m=current?.messages.find(x=>x.backgroundKey);if(!m||controller)return;
+ const key=m.backgroundKey,base=m.backgroundBase||'',b=$('send').querySelector('[type=submit]');
+ controller=new AbortController();b.disabled=true;$('stop').hidden=false;
+ const call=async(action,data={})=>{const r=await fetch('/account/background-'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,...data})});if(!r.ok)throw Error('HTTP '+r.status);return r.json()};
+ controller.signal.addEventListener('abort',()=>call('stop').catch(()=>{}),{once:true});
+ let failures=0,finished=false;
+ try{while(!controller.signal.aborted){
+ let r;try{r=await call('poll',{offset:0});failures=0}catch(e){if(e.message==='HTTP 404'&&m.backgroundPayload&&failures===0){failures++;r=await call('start',{payload:m.backgroundPayload,offset:0})}else{if(++failures>=12||/HTTP (400|403|404)/.test(e.message))throw e;status('Reconnecting to background generation…');await new Promise(r=>setTimeout(r,2500));continue}}
+ m.content=base+r.events.map(z=>z.delta||'').join('');m.model=r.events.find(z=>z.model)?.model||m.model;
+ const err=r.events.find(z=>z.error);save();render();status(r.events.filter(z=>z.phase).at(-1)?.phase||'Generating in background…');
+ if(err)throw Error(err.error);if(r.finished){finished=r.events.some(z=>z.done)&&!!m.content.trim();break}
+ await new Promise(r=>setTimeout(r,1500));
+ }}catch(e){status('Background recovery interrupted: '+e.message)}
+ finally{const stopped=controller.signal.aborted;m.interrupted=!finished;delete m.backgroundKey;delete m.backgroundPayload;delete m.backgroundBase;save();controller=null;b.disabled=false;$('stop').hidden=true;render();status(stopped?'Stopped by you':finished?'Ready':'Response interrupted — use Retry')}
+}
+recoverBackground();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 let mcpSession='',mcpProtocol='2025-03-26',mcpCounter=0;
 async function rpc(url,method,params={},token='',session=''){
  let headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'};if(token)headers.Authorization='Bearer '+token;if(session)headers['Mcp-Session-Id']=session;if(method!=='initialize')headers['MCP-Protocol-Version']=mcpProtocol;
  let body={jsonrpc:'2.0',method,params};if(!method.startsWith('notifications/'))body.id=++mcpCounter;
- const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',redirect:'error',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('HTTP '+r.status);if(r.status===202||r.status===204)return {};
+ const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',redirect:'error',signal:orahTimeout(12000)});if(!r.ok)throw Error('HTTP '+r.status);if(r.status===202||r.status===204)return {};
  const raw=await r.text();let data;if(r.headers.get('Content-Type')?.includes('text/event-stream')){for(const l of raw.split('\n'))if(l.startsWith('data:')){try{const o=JSON.parse(l.slice(5));if(o.id===body.id)data=o}catch{}}}else data=JSON.parse(raw);if(!data||data.error)throw Error(data?.error?.message||'Invalid MCP response');return {result:data.result,session:r.headers.get('Mcp-Session-Id')||session}
 }
 async function discover(url,token=''){const init=await rpc(url,'initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'OrahAI',version:'1.0'}},token);mcpProtocol=init.result.protocolVersion||'2025-03-26';await rpc(url,'notifications/initialized',{},token,init.session);const x=await rpc(url,'tools/list',{},token,init.session);return x.result.tools||[]}
@@ -165,7 +217,9 @@ async function defaultMcp(){try{const t=await discover('/mcp');$('defaultMcp').t
 $('mcpSettings').onclick=()=>{closeSidebar();$('mcpDialog').showModal();defaultMcp()};$('closeMcp').onclick=()=>$('mcpDialog').close();
 const termuxEndpoint='https://mcp.orahdex.site/mcp';
 let verifiedTermuxToken='',termuxDisconnected=false;
-function termuxCredential(){return verifiedTermuxToken||($('mcpPreset').value==='termux'?$('mcpToken').value.trim():'')}
+async function restoreDevice(){try{const r=await fetch('/account/device-status',{method:'POST'});if((await r.json()).connected){verifiedTermuxToken='trusted-device';if($('mcpPreset').value==='termux'){$('mcpToken').value='';$('mcpAuthNote').textContent='Trusted device · key stored on server';const tools=await discover('/account/termux-mcp',verifiedTermuxToken);showMcpTools(tools);$('mcpStatus').textContent='Connected · '+tools.length+' tools discovered'}}}catch{}}
+try{sessionStorage.removeItem('orah-termux-session')}catch{}
+async function termuxCredential(){if(termuxDisconnected)return '';try{const r=await fetch('/account/device-status',{method:'POST',credentials:'same-origin',cache:'no-store'});if(r.ok&&(await r.json()).connected){verifiedTermuxToken='trusted-device';return verifiedTermuxToken}}catch{}return verifiedTermuxToken||($('mcpPreset').value==='termux'?$('mcpToken').value.trim():'')}
 
 const mcpListKey='orah-mcp-connections-v1';
 let savedMcp=[];
@@ -175,18 +229,18 @@ function persistMcp(){try{localStorage.setItem(mcpListKey,JSON.stringify(savedMc
 function renderMcpList(selected='termux'){const p=$('mcpPreset');p.replaceChildren(new Option('Termux · built-in','termux'));savedMcp.forEach((x,i)=>p.add(new Option(x.name,'saved:'+i)));p.add(new Option('+ Add custom MCP server','custom'));p.value=selected;if(!p.value)p.value='termux'}
 function currentMcp(){const v=$('mcpPreset').value;return v.startsWith('saved:')?savedMcp[Number(v.slice(6))]:null}
 function showMcpTools(tools){$('mcpTools').replaceChildren();for(const t of tools){const x=document.createElement('p');x.textContent=t.name+' — '+(t.description||'');$('mcpTools').append(x)}}
-function loadMcp(){const v=$('mcpPreset').value,x=currentMcp(),built=v==='termux';$('mcpNameLabel').hidden=built;$('mcpName').value=x?.name||'';$('mcpUrl').value=built?termuxEndpoint:x?.url||'';$('mcpUrl').readOnly=built;$('mcpRemove').hidden=!x;const session=x&&mcpSessions.get(x.url);$('mcpToken').value=built?verifiedTermuxToken:session?.token||'';const mode=x?.auth==='none'?'none':'bearer';document.querySelector('input[name=mcpAuth][value="'+mode+'"]').checked=true;syncMcpAuth();showMcpTools(session?.tools||[]);$('mcpStatus').textContent=session?'Connected · '+session.tools.length+' tools discovered':x?'Saved · reconnect to discover tools':'Not tested'}
+function loadMcp(){const v=$('mcpPreset').value,x=currentMcp(),built=v==='termux';$('mcpNameLabel').hidden=built;$('mcpName').value=x?.name||'';$('mcpUrl').value=built?termuxEndpoint:x?.url||'';$('mcpUrl').readOnly=built;$('mcpRemove').hidden=!x;const session=x&&mcpSessions.get(x.url);$('mcpToken').value=built?'':session?.token||'';const mode=x?.auth==='none'?'none':'bearer';document.querySelector('input[name=mcpAuth][value="'+mode+'"]').checked=true;syncMcpAuth();showMcpTools(session?.tools||[]);$('mcpStatus').textContent=session?'Connected · '+session.tools.length+' tools discovered':x?'Saved · reconnect to discover tools':'Not tested'}
 renderMcpList(savedMcp.length?'saved:0':'termux');persistMcp();loadMcp();
 $('mcpPreset').onchange=loadMcp;
-$('mcpConnect').onclick=async()=>{const b=$('mcpConnect'),p=$('mcpPreset');b.disabled=true;p.disabled=true;try{const built=p.value==='termux',old=currentMcp(),auth=document.querySelector('input[name=mcpAuth]:checked').value,token=auth==='bearer'?$('mcpToken').value.trim():'';if(auth==='oauth')throw Error('OAuth unavailable');if(auth==='bearer'&&!token)throw Error('Enter a bearer token or select No authentication');const u=new URL(built?termuxEndpoint:$('mcpUrl').value.trim());if(u.protocol!=='https:'||u.username||u.password)throw Error('Enter a valid HTTPS endpoint');$('mcpStatus').textContent='Connecting…';const tools=await discover(built?'/account/termux-mcp':u.href,token);if(built){if(token){verifiedTermuxToken=token;termuxDisconnected=false}}else{const name=$('mcpName').value.trim()||(u.hostname==='api.githubcopilot.com'?'GitHub':u.hostname);const entry={name,url:u.href,auth};let i=old?savedMcp.indexOf(old):savedMcp.findIndex(x=>x.url===u.href);if(i<0)i=savedMcp.length;if(old&&old.url!==u.href)mcpSessions.delete(old.url);savedMcp[i]=entry;mcpSessions.set(u.href,{token,tools});persistMcp();renderMcpList('saved:'+i);loadMcp()}showMcpTools(tools);$('mcpStatus').textContent='Connected · '+tools.length+' tools discovered';$('mcpAuthNote').textContent=token?'Authenticated tool discovery succeeded':'Tool discovery succeeded'}catch(e){$('mcpStatus').textContent='Connection failed: '+e.message}finally{b.disabled=false;p.disabled=false}};
-$('mcpDisconnect').onclick=()=>{const x=currentMcp();if(x)mcpSessions.delete(x.url);if($('mcpPreset').value==='termux'){verifiedTermuxToken='';termuxDisconnected=true}$('mcpToken').value='';showMcpTools([]);$('mcpStatus').textContent='Disconnected · saved configuration retained'};
+$('mcpConnect').onclick=async()=>{const b=$('mcpConnect'),p=$('mcpPreset');b.disabled=true;p.disabled=true;try{const built=p.value==='termux',old=currentMcp(),auth=document.querySelector('input[name=mcpAuth]:checked').value,token=auth==='bearer'?($('mcpToken').value.trim()||(built?verifiedTermuxToken:'')):'';if(auth==='oauth')throw Error('OAuth unavailable');if(auth==='bearer'&&!token)throw Error('Enter a bearer token or select No authentication');const u=new URL(built?termuxEndpoint:$('mcpUrl').value.trim());if(u.protocol!=='https:'||u.username||u.password)throw Error('Enter a valid HTTPS endpoint');$('mcpStatus').textContent='Connecting…';const tools=await discover(built?'/account/termux-mcp':u.href,token);if(built){if(token){if(token!=='trusted-device'){const r=await fetch('/account/device-login',{method:'POST',headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error('Trusted device registration failed');}verifiedTermuxToken='trusted-device';termuxDisconnected=false;$('mcpToken').value='';}}else{const name=$('mcpName').value.trim()||(u.hostname==='api.githubcopilot.com'?'GitHub':u.hostname);const entry={name,url:u.href,auth};let i=old?savedMcp.indexOf(old):savedMcp.findIndex(x=>x.url===u.href);if(i<0)i=savedMcp.length;if(old&&old.url!==u.href)mcpSessions.delete(old.url);savedMcp[i]=entry;mcpSessions.set(u.href,{token,tools});persistMcp();renderMcpList('saved:'+i);loadMcp()}showMcpTools(tools);$('mcpStatus').textContent='Connected · '+tools.length+' tools discovered';$('mcpAuthNote').textContent=token?'Authenticated tool discovery succeeded':'Tool discovery succeeded'}catch(e){$('mcpStatus').textContent='Connection failed: '+e.message}finally{b.disabled=false;p.disabled=false}};
+$('mcpDisconnect').onclick=async()=>{const x=currentMcp();if(x)mcpSessions.delete(x.url);if($('mcpPreset').value==='termux'){const r=await fetch('/account/device-logout',{method:'POST'});if(!r.ok){$('mcpStatus').textContent='Disconnect failed; retry';return}verifiedTermuxToken='';termuxDisconnected=true;try{sessionStorage.removeItem('orah-termux-session')}catch{}}$('mcpToken').value='';showMcpTools([]);$('mcpStatus').textContent='Disconnected · saved configuration retained'};
 $('mcpRemove').onclick=()=>{const x=currentMcp();if(!x||!confirm('Remove '+x.name+'?'))return;mcpSessions.delete(x.url);savedMcp=savedMcp.filter(y=>y!==x);persistMcp();renderMcpList('custom');loadMcp()};
 
-defaultMcp();
+defaultMcp();restoreDevice();
 
 async function termuxChat(prompt){
  if(controller)return;
- const token=termuxCredential();
+ const token=await termuxCredential();
  if(!token){await publicTermuxCheck(prompt);return}
  const q=prompt.replace(/^@termux\s*/i,'').trim().toLowerCase();
  const names=/^(audit(?: all)?|status|health|check(?: connection)?)$/.test(q)?['ping','server_status','get_battery_status','get_storage_info']:q==='ping'?['ping']:q==='battery'?['get_battery_status']:q==='storage'?['get_storage_info']:[];
@@ -199,17 +253,17 @@ async function termuxChat(prompt){
 
 function termuxInstallIntent(q){if(/^(?:run on termux|termux setup|setup termux|install development tools)$/i.test(q.trim()))return true;return /^(?:@?termux\s+(?:pkg\s+)?install\b|(?:pkg\s+)?install\b.*\btermux\b)/i.test(q.trim())}
 async function installChat(prompt){
- if(!/^(?:@?termux\s+)?(?:pkg\s+)?install\s+(jq|tree|ripgrep|nano|file|nodejs-lts|git|python|curl|openssh|wget|termux-services|zip|unzip)(?:\s+on\s+termux)?$/i.test(prompt))return setupChat(prompt);
+ if(!/^(?:@?termux\s+)?(?:pkg\s+)?install\s+(jq|tree|ripgrep|nano|file|nodejs-lts|git|python|curl|openssh|wget|termux-services|zip|unzip|nginx)(?:\s+on\s+termux)?$/i.test(prompt))return setupChat(prompt);
  const m=prompt.match(/^(?:@?termux\s+)?(?:pkg\s+)?install\s+([a-z0-9-]+)(?:\s+on\s+termux)?$/i);
- if(!m||!['jq','tree','ripgrep','nano','file','nodejs-lts','git','python','curl','openssh','wget','termux-services','zip','unzip'].includes(m[1].toLowerCase())){
+ if(!m||!['jq','tree','ripgrep','nano','file','nodejs-lts','git','python','curl','openssh','wget','termux-services','zip','unzip','nginx'].includes(m[1].toLowerCase())){
  if(!current){current={id:crypto.randomUUID(),title:'Termux package installation',messages:[]};chats.unshift(current)}
  const answer='Termux is already installed on your device. Choose a package below to preview and approve installation. Protected packages and arbitrary shell commands remain restricted.';
  current.messages.push({role:'user',content:prompt},{role:'assistant',content:answer,model:'Termux package manager'});$('message').value='';render();save();
  const tools=document.createElement('div');tools.className='actions';for(const n of ['jq','tree','ripgrep','nano','file']){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>installChat('@termux install '+n);tools.append(b)}$('messages').append(tools);status('Choose a package');$('chat').scrollTop=$('chat').scrollHeight;return}
- const token=termuxCredential();if(!token){status('Private installation requires authenticated Termux access');$('mcpDialog').showModal();return}
+ const token=await termuxCredential();if(!token){status('Private installation requires authenticated Termux access');$('mcpDialog').showModal();return}
  const packageName=m[1].toLowerCase();const send=$('send').querySelector('[type=submit]');send.disabled=true;controller=new AbortController();
  try{const call=async approve=>{const r=await fetch('/account/termux-install',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({package:packageName,approve}),signal:controller.signal});const d=await r.json();if(!r.ok)throw Error(d.error||d.status||'Install failed');return d};
- const preview=await call(false);if(!confirm('Approve this package installation?\n'+preview.command))return;
+ const preview=await call(false);if(!await new Promise(resolve=>{const panel=document.createElement('div');panel.className='actions';const label=document.createElement('p');label.textContent=preview.command;panel.append(label);for(const [name,value] of [['Approve installation',true],['Cancel',false]]){const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=()=>{panel.remove();resolve(value)};panel.append(b)}$('messages').append(panel);panel.scrollIntoView({block:'end'});status('Review installation and approve')}))return;
  status('Installing '+packageName+'…');const result=await call(true);
  if(!current){current={id:crypto.randomUUID(),title:prompt.slice(0,45),messages:[]};chats.unshift(current)}
  const answer=packageName+': '+result.status+(result.output?'\n'+result.output:'');current.messages.push({role:'user',content:prompt},{role:'assistant',content:answer,model:'Termux package manager'});$('message').value='';render();save();status(result.status)
@@ -226,7 +280,7 @@ function renderSetup(a,m){
 }
 async function setupChat(prompt){
  if(controller)return;
- const token=termuxCredential();if(!token){status('Private installation requires authenticated Termux access');$('mcpDialog').showModal();return}
+ const token=await termuxCredential();if(!token){status('Private installation requires authenticated Termux access');$('mcpDialog').showModal();return}
  if(!current){current={id:crypto.randomUUID(),title:'Termux development setup',messages:[]};chats.unshift(current)}
  const m={role:'assistant',model:'Termux setup',content:'Development tools · authenticated package manager',setup:{state:'Working',seconds:0,steps:[],rows:[]}};
  current.messages.push({role:'user',content:prompt},m);$('message').value='';render();save();
@@ -274,7 +328,7 @@ run.onclick=async()=>{run.disabled=true;results=[];output.replaceChildren();summ
 function record(feature,test,expected,actual,status,severity='Medium',fix='Inspect and correct the failing behavior'){const r={id:'QA-'+String(results.length+1).padStart(3,'0'),feature,test,expected,actual,status,severity:status==='FAIL'?severity:null,reproduction:test,evidence:actual,recommendedFix:status==='FAIL'?fix:null};results.push(r);const el=document.createElement('p');el.textContent=r.id+' · '+status+' · '+feature+' · '+test+' — '+actual;output.append(el)}
 function check(feature,test,expected,fn,severity,fix){try{const actual=fn();record(feature,test,JSON.stringify(expected),JSON.stringify(actual),JSON.stringify(actual)===JSON.stringify(expected)?'PASS':'FAIL',severity,fix)}catch(e){record(feature,test,JSON.stringify(expected),String(e),'FAIL',severity,fix)}}
 try{
-for(const [name,url] of [['Application','/'],['Models','/account/models'],['Development status','/account/growth']]){try{const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(8000)});record('Diagnostics',name+' GET','HTTP 200','HTTP '+r.status,r.ok?'PASS':'FAIL','High')}catch(e){record('Diagnostics',name,'HTTP 200',String(e),'BLOCKED')}}
+for(const [name,url] of [['Application','/'],['Models','/account/models'],['Development status','/account/growth']]){try{const r=await fetch(url,{cache:'no-store',signal:orahTimeout(8000)});record('Diagnostics',name+' GET','HTTP 200','HTTP '+r.status,r.ok?'PASS':'FAIL','High')}catch(e){record('Diagnostics',name,'HTTP 200',String(e),'BLOCKED')}}
 check('Data visualisation','Explicit fruit values',[['Apple',40],['Orange',25]],()=>explicitGraph('Graph: Apple 40, Orange 25'));
 check('Data visualisation','Negative values',[['A',-2],['B',3]],()=>explicitGraph('Graph: A -2, B 3'),'High','Support signed data and reject negative pie values explicitly');
 check('Data visualisation','Single category',[['A',1]],()=>explicitGraph('Graph: A 1'));
@@ -325,7 +379,7 @@ new MutationObserver(()=>{const e=$('mcpStatus');e.style.color=/^(✓ )?Connecte
 
 async function refreshTermuxIndicator(){
  if($('mcpPreset').value!=='termux')return;
- const e=$('mcpStatus');if(termuxDisconnected){e.textContent='Disconnected';return}if(verifiedTermuxToken){e.textContent='Connected · Authenticated Termux session';return}e.textContent='Checking public Termux MCP…';
+ const e=$('mcpStatus');if(termuxDisconnected){e.textContent='Disconnected';return}if(await termuxCredential()){e.textContent='Checking saved private session…';try{const tools=await discover('/account/termux-mcp',verifiedTermuxToken);showMcpTools(tools);e.textContent='Connected · Authenticated Termux session';return}catch{e.textContent='Private session could not be verified; reconnect if required';return}}e.textContent='Checking public Termux MCP…';
  try{const r=await fetch('/account/mcp-health',{cache:'no-store'});const d=await r.json();
  if($('mcpPreset').value!=='termux')return;
  e.textContent=r.ok&&d.ok?'Public endpoint reachable · HTTP '+d.http:'Public Termux MCP unavailable';
@@ -337,3 +391,53 @@ new MutationObserver(()=>{if(mcpDialogEl.open)refreshTermuxIndicator()}).observe
 $('mcpPreset').addEventListener('change',refreshTermuxIndicator);
 $('mcpToken').placeholder='Enter private token if required';
 $('mcpToken').addEventListener('input',()=>{$('mcpAuthNote').textContent=$('mcpToken').value?'Token entered · not yet verified':'No token entered · public status is separate'});
+
+
+
+async function upgradeChat(prompt){
+ const token=await termuxCredential();if(!token){status('Connect authenticated Termux MCP first, then resend your update request');$('mcpDialog').showModal();return}
+ const send=$('send').querySelector('[type=submit]');send.disabled=true;controller=new AbortController();
+ try{
+ const call=async(approve,digest,task_id)=>{const r=await fetch('/account/termux-install',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({package:'system-upgrade',approve,digest,task_id}),signal:controller.signal});const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{throw Error('Maintenance gateway returned HTTP '+r.status+' instead of JSON. Check package status before retrying.')}if(!r.ok)throw Error(d.error||d.status||'Maintenance failed');return d};
+ status('Checking actual upgrade plan…');const plan=await call(false);
+ if(!current){current={id:crypto.randomUUID(),title:'Termux update',messages:[]};chats.unshift(current)}
+ const entry={role:'assistant',model:'Termux maintenance',content:plan.plan};current.messages.push({role:'user',content:prompt},entry);$('message').value='';render();save();
+ const approved=await new Promise(resolve=>{
+ const panel=document.createElement('div');panel.className='actions';
+ const yes=document.createElement('button');yes.type='button';yes.textContent='Approve upgrades';
+ const no=document.createElement('button');no.type='button';no.textContent='Cancel';
+ const finish=value=>{panel.remove();resolve(value)};
+ yes.onclick=()=>finish(true);no.onclick=()=>finish(false);
+ panel.append(yes,no);$('messages').append(panel);status('Review all package versions and tap Approve upgrades');panel.scrollIntoView({block:'end'});
+ });
+ if(!approved){status('Upgrade not approved');return}
+ status('Executing approved upgrade…');let result=await call(true,plan.digest);while(result.running){status('Upgrade running · '+result.task_id.slice(0,8));await new Promise(r=>setTimeout(r,5000));result=await call(false,null,result.task_id)}entry.content+='\n\n'+result.status+'\n'+result.output;render();save();status(result.status)
+ }catch(e){status('Maintenance request: '+e.message+' — check installed versions before retrying.')}finally{controller=null;send.disabled=false}
+}
+
+;(()=>{const el=document.getElementById('readabilityPreset');if(!el)return;const valid=Array.from(el.options,o=>o.value);let v='1.90,12';try{const saved=localStorage.getItem('orah-readability');if(valid.includes(saved))v=saved}catch{}el.value=v;function apply(){if(!valid.includes(el.value))return;const [lh,pad]=el.value.split(',');document.documentElement.style.setProperty('--orah-line-height',lh);document.documentElement.style.setProperty('--orah-message-padding',pad+'px');try{localStorage.setItem('orah-readability',el.value)}catch{}}apply();el.addEventListener('change',apply)})();
+
+$('topChatOptions').onclick=()=>{const d=$('chatMenuDialog');const ids=['chatShare','chatPin','chatProject','chatFiles','chatFind','chatArchive','chatRename','chatExport','chatDelete'];for(const id of ids){$(id).hidden=false;$(id).disabled=!current};if(current){chatMenu(current);return}$('chatMenuTitle').textContent='Conversation options';$('chatNew').onclick=()=>{d.close();newChat()};$('chatMenuCancel').onclick=()=>d.close();d.showModal()};
+
+/* Orah mobile keyboard v2 */
+(function(){
+ var vv=window.visualViewport, root=document.documentElement, pending=false;
+ function update(){
+  pending=false;
+  if(window.innerWidth>600){root.style.removeProperty('--orah-viewport-height');root.style.removeProperty('--orah-viewport-top');return;}
+  if(vv && Math.abs(vv.scale-1)>0.05)return;
+  var h=vv?vv.height:window.innerHeight;
+  if(h>100){
+   root.style.setProperty('--orah-viewport-height',Math.round(h)+'px');
+   root.style.setProperty('--orah-viewport-top',Math.round(vv?vv.offsetTop:0)+'px');
+  }
+ }
+ function schedule(){if(!pending){pending=true;requestAnimationFrame(update);}}
+ window.addEventListener('resize',schedule);
+ window.addEventListener('orientationchange',function(){setTimeout(schedule,350);});
+ if(vv){vv.addEventListener('resize',schedule);vv.addEventListener('scroll',schedule);}
+ window.addEventListener('scroll',schedule);
+ document.addEventListener('focusin',function(){schedule();setTimeout(schedule,350);setTimeout(schedule,700);});
+ document.addEventListener('focusout',function(){schedule();setTimeout(schedule,350);});
+ schedule();
+})();

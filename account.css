@@ -75,3 +75,124 @@ dialog h3,aside h3{font-size:calc(var(--orah-chat-font,13px) * 1.2)!important}
 #mcpDialog #mcpTools:empty::after{content:"No tools discovered yet";display:block;padding:12px 0;color:#a2b4a8;font-size:13px}
 #mcpDialog summary{cursor:pointer;padding:8px 0;color:#b9e9ca}
 #mcpDialog .mc-foot{color:#a2b4a8;text-align:center}
+
+/* Growth dashboard scoped styles */
+body.growth-dashboard{background:#080c0a;color:#e4eee8;font:16px system-ui;margin:0}body.growth-dashboard main{max-width:850px;margin:auto;padding:24px}body.growth-dashboard a{color:#a5edc8}body.growth-dashboard h1{font-size:30px}body.growth-dashboard h2{font-size:19px}body.growth-dashboard section,body.growth-dashboard article{background:#131b17;border:1px solid #304039;border-radius:16px;padding:18px;margin:12px 0}body.growth-dashboard small,body.growth-dashboard p{color:#a8b9af}body.growth-dashboard strong{color:#a5edc8}body.growth-dashboard progress{width:100%;accent-color:#a5edc8}body.growth-dashboard article{white-space:pre-wrap;overflow-wrap:anywhere}body.growth-dashboard .metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}body.growth-dashboard .metrics section{margin:0}body.growth-dashboard .num{font-size:28px;display:block}
+body.growth-dashboard{display:block;overflow:auto;height:auto;min-height:100vh}body.growth-dashboard main{display:block;height:auto;overflow:visible;width:auto;box-sizing:border-box}body.growth-dashboard section{display:block;position:static;height:auto;overflow:visible}body.growth-dashboard progress{height:12px}
+
+/* Growth v2: reviewed presentation adjustment */
+.msg{line-height:1.60;padding:12px;}
+
+/* Growth v2: reviewed presentation adjustment */
+.msg{line-height:1.90;padding:12px;}
+
+/* Consolidated growth readability presets */
+.msg{line-height:var(--orah-line-height,1.90);padding:var(--orah-message-padding,12px);}
+
+#accountDialog label{display:block;margin:12px 0}#accountDialog input{display:block;width:100%;box-sizing:border-box}#accountDialog button,#metaHandoff{display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:12px;text-align:center}#accountDialog [hidden]{display:none!important}#metaHandoff{border:1px solid #b3ebcd;border-radius:12px;color:#b3ebcd}
+.logo.orah-orb{display:inline-grid;place-items:center;position:relative;flex-shrink:0;width:30px;height:30px;border-radius:50%;background:#f5f6f7;color:transparent;overflow:hidden;box-shadow:none}
+.orah-orb:before{content:"";position:absolute;inset:17%;border-radius:50%;background:#173b28;border:2px solid #101512}
+.orah-core{position:relative;width:27%;height:27%;border-radius:50%;background:#75e78a}
+body:has(#send button[type=submit]:disabled) .orah-core{animation:orahGlow .9s ease-in-out infinite}
+@keyframes orahGlow{0%,100%{transform:scale(.85);box-shadow:0 0 2px #75e78a}50%{transform:scale(1.35);background:#a1ffac;box-shadow:0 0 8px 3px #75e78a}}
+@media(prefers-reduced-motion:reduce){.orah-core{animation:none!important}}
+.orah-core{animation:orahIdlePulse 2.4s ease-in-out infinite;will-change:transform,box-shadow}
+@keyframes orahIdlePulse{0%,100%{transform:scale(.85);box-shadow:0 0 2px #75e78a}50%{transform:scale(1.25);box-shadow:0 0 7px 2px #75e78a}}
+body:has(#send button[type=submit]:disabled) .orah-core{animation:orahGlow .75s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.orah-core{animation:none!important}}
+.orah-wordmark{display:inline-flex;align-items:center;gap:0;white-space:nowrap;font-weight:750;letter-spacing:-.045em;line-height:1}
+.orah-wordmark .orah-orb{width:1.08em;height:1.08em;margin:0 .035em 0 0;vertical-align:middle}
+.orah-rah{color:var(--text)}.orah-ai{color:#00d76b}
+
+.orah-welcome .orah-orb{width:64px;height:64px}.orah-welcome{background:transparent!important;box-shadow:none!important}
+#accountDialog{position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 36px);overflow:auto;padding:30px 24px 24px;border:1px solid var(--line);border-radius:26px;background:var(--side);color:var(--text);box-shadow:0 24px 90px #0007}
+#accountDialog::backdrop{background:#000a;backdrop-filter:blur(5px)}
+#accountDialog .auth-brand{display:flex;justify-content:center;font-size:32px;margin:6px 0 22px}
+#accountDialog h2{text-align:center;font-size:24px;letter-spacing:-.7px;margin:0 0 8px}
+#accountDialog .auth-sub{text-align:center;color:var(--muted);margin:0 0 24px;font-size:14px}
+#accountDialog label{display:grid;gap:7px;margin:12px 0;color:var(--muted);font-weight:500}
+#accountDialog input{width:100%;min-height:48px;background:var(--bg);padding:12px 14px;font-size:16px!important;border-radius:12px}
+#accountDialog button{min-height:46px;width:100%;margin:6px 0;font-weight:600;font-size:15px!important;border-radius:12px}
+#accountDialog #accountLogin{background:#a4f2c5;color:#102719;border-color:transparent}
+#accountDialog #accountSignup{background:transparent;border-color:var(--line)}
+#accountDialog .auth-divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:20px 0 10px}
+#accountDialog .auth-divider:before,#accountDialog .auth-divider:after{content:"";height:1px;background:var(--line);flex:1}
+#accountDialog #accountClose{position:absolute;top:10px;right:12px;width:34px;min-height:34px;padding:0;border:0;background:transparent;font-size:25px!important;color:var(--muted)}
+#accountDialog #authStatus:empty{display:none}
+#accountDialog #authStatus{overflow-wrap:anywhere;color:var(--accent);font-size:13px}
+/* Keep complete wallet addresses visible on narrow screens. */
+#sidebar{overflow-x:hidden;min-width:0}
+#sidebar .sidebottom{min-width:0;width:100%;max-width:100%}
+#sidebar .sidebottom > *{min-width:0;max-width:100%}
+#accountOpen{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%;min-width:0;white-space:normal;text-align:left;overflow-wrap:anywhere}
+#accountLabel{display:block;width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-all;line-height:1.5;font-size:12px;color:var(--accent);user-select:text}
+
+#chatMenuDialog{width:min(340px,calc(100vw - 32px));max-height:85dvh;overflow:auto;border-radius:22px}#chatMenuDialog button{text-align:left;padding:12px 16px;border:0;background:transparent}#topChatOptions{flex-shrink:0;font-size:22px}#chatMenuDialog h3{overflow-wrap:anywhere}
+
+html,body{max-width:100%;overflow-x:hidden}main{width:0;min-width:0;max-width:100%}header{min-width:0;max-width:100%}#chat,footer{min-width:0;max-width:100%}
+@media(max-width:720px){main{width:100%;flex:1 1 100%}header{gap:5px;padding:8px;flex-wrap:nowrap}header .mobilebrand{flex:0 0 auto;font-size:15px}header .topmodel{flex:1 1 0;min-width:0}header .topmodel select{width:100%;min-width:0;max-width:100%;padding:8px 3px;font-size:12px}header #menu,header #topChatOptions{flex:0 0 36px;width:36px;padding:6px;font-size:19px}header #export{display:none}#chatMenuDialog{box-sizing:border-box;width:min(340px,calc(100vw - 24px));margin:auto;padding:16px}#welcome{min-width:0}}
+
+#chatMenuDialog{position:fixed;inset:calc(env(safe-area-inset-top,0px) + 64px) 10px auto auto;margin:0;width:min(290px,calc(100vw - 20px));max-height:calc(100dvh - 90px);padding:10px;border-radius:22px;background:var(--panel);box-shadow:0 12px 42px #0007}#chatMenuDialog::backdrop{background:#0002}#chatMenuDialog h3{font-size:13px;color:var(--muted);padding:8px 12px;margin:0;border-bottom:1px solid var(--line)}#chatMenuDialog button{margin:0;padding:12px;display:flex;align-items:center;gap:12px;font-size:15px}#chatMenuDialog button:disabled{opacity:.45}#chatMenuDialog button:focus:not(:focus-visible){outline:none}#chatMenuDialog button::before{width:22px;text-align:center;flex:none;color:var(--muted)}#chatShare::before{content:'↗'}#chatPin::before{content:'♧'}#chatProject::before{content:'▱'}#chatFiles::before{content:'♧'}#chatFind::before{content:'⌕'}#chatArchive::before{content:'▣'}#chatRename::before{content:'✎'}#chatExport::before{content:'↓'}#chatDelete::before{content:'×';color:#ff7777!important}
+
+/* Chat header: pin options to right edge */
+header.orah-chat-header{position:relative!important;display:flex!important;width:100%!important;box-sizing:border-box!important;padding-inline-end:60px!important;min-width:0!important;}
+header.orah-chat-header #topChatOptions{position:absolute!important;right:12px!important;left:auto!important;top:50%!important;transform:translateY(-50%)!important;margin:0!important;z-index:2;}
+header.orah-chat-header #export{display:none!important;}
+
+/* Prevent iOS Safari automatic input focus zoom without disabling pinch zoom. */
+@media (max-width: 900px), (pointer: coarse) { textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]), select, [contenteditable=true] { font-size:16px!important; } textarea { max-width:100%; box-sizing:border-box; } }
+
+/* Single-row composer, stop replaces send while generating. */
+#send .controls,#send .tools{flex-wrap:nowrap!important;min-width:0;gap:6px;}
+#send .tools{flex:1 1 auto;}
+#send #mode{min-width:0;max-width:100%;flex:0 1 auto;text-overflow:ellipsis;}
+#send .controls>button{flex:0 0 auto;}
+#send #stop:not([hidden]){font-size:0!important;width:42px;height:42px;padding:0;}
+#send #stop:not([hidden])::before{content:"■";font-size:18px;}
+#send .controls:has(#stop:not([hidden]))>button[type=submit]{display:none!important;}
+#send #stop[hidden]{display:none!important;}
+@media(max-width:420px){#send .controls,#send .tools{gap:4px;}#send .tools>button,#send .iconToggle{width:34px;min-width:34px;padding:5px;}#send #mode{padding-inline:5px;}}
+
+/* OrahAI glass surfaces */
+body:not(.light){--panel:rgba(153,211,178,.075);--side:rgba(13,21,17,.84);--line:rgba(173,224,195,.16);--glass:rgba(17,26,21,.78);}
+body:not(.light) header,body:not(.light) aside,body:not(.light) .composer,body:not(.light) dialog,body:not(.light) .mc-panel{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(135%);backdrop-filter:blur(22px) saturate(135%);border-color:var(--line);}
+body:not(.light) .msg.user,body:not(.light) .ideas button,body:not(.light) section:not(#chat),body:not(.light) .card{background-color:var(--panel);border-color:var(--line);}
+body:not(.light) button:not(.primary),body:not(.light) select,body:not(.light) input:not([type=checkbox]){background-color:var(--panel);border-color:var(--line);}
+body:not(.light) select option{background:#152019;color:var(--text);}
+body:not(.light) dialog::backdrop{background:rgba(0,0,0,.48);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);}
+body:not(.light) #sidebarBackdrop:not([hidden]){background:rgba(0,0,0,.38);}
+body:not(.light) .primary{background:var(--accent);}
+body:not(.light) .iconToggle:has(input:checked){background:var(--accent);}
+@media(prefers-reduced-transparency:reduce){body:not(.light){--glass:#141c17;--panel:#19231d;--side:#101812;}}
+
+/* Orah mobile compatibility 20261224 */
+body:not(.growth-dashboard){height:100vh;height:100dvh;height:var(--orah-viewport-height,100vh)}
+@supports(height:100dvh){body:not(.growth-dashboard){height:var(--orah-viewport-height,100dvh)}}
+@media(max-width:600px){
+ input:not([type=checkbox]):not([type=radio]),textarea,select,[contenteditable=true]{font-size:16px!important}
+ main,main>header,main>footer,#chat,#send,.composer,#welcome,.ideas{box-sizing:border-box;min-width:0;max-width:100%}
+ main{width:100%;flex:1 1 100%;overflow:hidden}
+ main>header,main>footer{flex-shrink:0}
+ #chat{min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
+ #welcome{width:100%}
+ .ideas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .ideas button{min-width:0;white-space:normal;overflow-wrap:break-word}
+ #send #message{box-sizing:border-box;width:100%;max-width:100%;font-size:16px!important}
+ #send .controls{display:flex;flex-wrap:nowrap!important;min-width:0}
+ #send .tools{flex:1 1 0%;min-width:0;flex-wrap:wrap!important}
+ #send #mode{min-width:0;max-width:100%;flex:1 1 95px;width:95px}
+ #send .primary,#send #stop{flex:0 0 auto;min-width:40px}
+ main>footer .fine{white-space:normal;overflow-wrap:break-word}
+ main>footer{padding-bottom:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+}
+@media(max-width:350px){.ideas{grid-template-columns:minmax(0,1fr)} #send .composer{padding:8px} #send .tools{gap:4px}}
+
+/* Orah mobile keyboard v2 */
+@media(max-width:600px){
+ html{height:100%;overflow:hidden}
+ body:not(.growth-dashboard){position:fixed;top:var(--orah-viewport-top,0px);left:0;right:0;bottom:auto;width:100%;height:100vh;height:var(--orah-viewport-height,100vh);overflow:hidden}
+ body:not(.growth-dashboard)>main{height:100%;min-height:0;display:flex;flex-direction:column}
+ main>#chat{flex:1 1 0%;min-height:0}
+ main>footer{position:relative;bottom:auto;flex:0 0 auto;margin:0}
+}
+@media(max-width:600px) and (max-height:450px){main>footer .fine{display:none}}
