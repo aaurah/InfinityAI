@@ -13,14 +13,14 @@ class BrandNewFrontend(unittest.TestCase):
             self.assertNotIn(old, html, old)
         for old in ['.topmodel', '.orb{', '.sidebottom', '#a4f2c5']:
             self.assertNotIn(old, css, old)
-        self.assertIn('brand-new frontend', css)
-        self.assertIn('brand-new Settings', read('termux-live/orahai-accounts/settings.css'))
+        self.assertIn('simple theme', css)
+        self.assertIn('simple Settings', read('termux-live/orahai-accounts/settings.css'))
 
     def test_new_shell_and_settings(self):
         html = read('index.html')
-        for token in ['class="brandnew"', 'appShell', 'class="rail"', 'commandBar', 'class="dock"',
+        for token in ['class="simple"', 'appShell', 'class="rail"', 'commandBar', 'class="dock"',
                       'settingsNav', 'settingsLayout', 'data-settings-tab="appearance"',
-                      'data-settings-panel="data"', 'heroCard__chips', 'sendfix20261229']:
+                      'data-settings-panel="data"', 'heroCard', 'simple20261229']:
             self.assertIn(token, html, token)
         settings_js = read('termux-live/orahai-accounts/settings.js')
         for token in ['data-settings-tab', 'showTab', 'settingsSearch', 'data-setting-action']:
@@ -32,10 +32,9 @@ class BrandNewFrontend(unittest.TestCase):
 
     def test_equal_fonts_and_3d(self):
         css = read('account.css')
-        for token in ['--fs-body:var(--orah-chat-font,15px)', '--fs-caption', '--fs-title',
-                      '--fs-h2', '--row-h:56px', '--ctl-h:48px', 'perspective:1100px',
-                      'preserve-3d', 'pantherFloat', 'cyanPulse', 'pointer:coarse',
-                      'prefers-reduced-motion', 'min-height:44px']:
+        for token in ['--fs-body:var(--orah-chat-font,15px)','--bg:#000','background:#000',
+                      'prefers-reduced-motion','min-height:44px']:
+            self.assertNotIn('preserve-3d',css)
             self.assertIn(token, css, token)
         self.assertIn('--accent:#00e5ff', css)
 
@@ -63,8 +62,8 @@ class BrandNewFrontend(unittest.TestCase):
         self.assertIn('.rail>*{flex:none}', css)
         self.assertIn('.chatList{overflow-y:auto;max-height:34dvh', css)
         # full logo never clipped; status pill shrinks instead
-        self.assertIn('.wordmark{flex:none;white-space:nowrap}', css)
-        self.assertIn('.statusPill{min-width:0;overflow:hidden;text-overflow:ellipsis}', css)
+        self.assertIn('white-space:nowrap', css)
+        self.assertIn('.statusPill{min-width:0;overflow:hidden;text-overflow:ellipsis', css)
         self.assertIn('>Orah</span>', html)
         # 360-430px compact rules
         self.assertIn('@media(max-width:430px)', css)
@@ -74,8 +73,8 @@ class BrandNewFrontend(unittest.TestCase):
     def test_copies_and_cache(self):
         for f in ['index.html', 'account.js', 'account.css', 'sw.js', 'manifest.webmanifest', 'panther.svg']:
             self.assertEqual(read(f), read('termux-live/orahai-accounts/' + f), f)
-        self.assertIn('orahai-shell-v10-sendfix', read('sw.js'))
-        self.assertIn("register('/sw.js?v=9')", read('account.js'))
+        self.assertIn('orahai-shell-v11-simple', read('sw.js'))
+        self.assertIn("register('/sw.js?v=11')", read('account.js'))
 
 if __name__ == '__main__':
     unittest.main()

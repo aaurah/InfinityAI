@@ -4,16 +4,16 @@ def read(p): return (ROOT/p).read_text()
 class RedesignTest(unittest.TestCase):
  def test_equal_type_scale(self):
   css=read('account.css');setcss=read('termux-live/orahai-accounts/settings.css')
-  for t in ['--fs-body:var(--orah-chat-font,15px)','--fs-caption','--fs-title','--fs-h2','--row-h:56px','--ctl-h:48px']:
+  for t in ['--fs-body:var(--orah-chat-font,15px)','--bg:#000']:
    self.assertIn(t,css)
-  self.assertIn('min-height:64px',setcss)
+  self.assertIn('simple Settings',setcss)
   self.assertIn('font-size:var(--fs-body)',setcss)
-  self.assertIn('.si{width:40px;height:40px',setcss)
+  self.assertIn('.setting-row .si',css)
  def test_new_layout(self):
   html,css=read('index.html'),read('account.css')
-  for t in ['brandnew','rail__nav','rail__search','heroCard','sendfix20261229','settingsNav','data-settings-tab']:
+  for t in ['simple','rail__nav','rail__search','heroCard','simple20261229','settingsNav','data-settings-tab']:
    self.assertIn(t,html)
-  for t in ['.rail{','width:308px','border-radius:var(--radius-lg)','.heroCard{','.commandBar{','min-height:72px']:
+  for t in ['.rail{','width:280px','.commandBar{','.composerRow{']:
    self.assertIn(t,css)
  def test_font_default_equal(self):
   html,js=read('index.html'),read('account.js')

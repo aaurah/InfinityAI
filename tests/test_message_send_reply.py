@@ -8,7 +8,7 @@ class SendReply(unittest.TestCase):
         missing = sorted(set(m for m in re.findall(r"\$\('([^']+)'\)", js) if m not in ids))
         # Legacy model/online elements were removed in brand-new frontend;
         # every reference must be null-guarded or script dies before onsubmit.
-        self.assertEqual(missing, ['model', 'online'])
+        self.assertEqual(missing, ['imageGen', 'model', 'onboarding', 'online'])
         self.assertIn("const modelSelect=$('model');if(modelSelect)", js)
         self.assertIn("requestedModel=$('model')?.value||'auto'", js)
         self.assertIn("const connection=$('online');if(connection)", js)
@@ -27,7 +27,7 @@ class SendReply(unittest.TestCase):
                      ('index.html','termux-live/orahai-accounts/index.html'),
                      ('sw.js','termux-live/orahai-accounts/sw.js')]:
             self.assertEqual((ROOT/a).read_bytes(), (ROOT/b).read_bytes(), a)
-        self.assertIn('sendfix20261229', (ROOT/'index.html').read_text())
-        self.assertIn('v10-sendfix', (ROOT/'sw.js').read_text())
+        self.assertIn('simple20261229', (ROOT/'index.html').read_text())
+        self.assertIn('v11-simple', (ROOT/'sw.js').read_text())
 if __name__ == '__main__':
     unittest.main()

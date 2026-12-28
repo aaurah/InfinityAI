@@ -288,7 +288,7 @@ async function recoverBackground(){
  finally{const stopped=controller.signal.aborted;m.interrupted=!finished;delete m.backgroundKey;delete m.backgroundBase;save();controller=null;b.disabled=false;$('stop').hidden=true;render();status(chatDeletedWhileProcessing?'Chat deleted':stopped?'Stopped by you':finished?'Ready':'Response interrupted — use Retry');chatDeletedWhileProcessing=false}
 }
 recoverBackground();
-if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v6'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v6','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=9').then(r=>r.update()).catch(()=>{})}
+if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v11'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v11','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=11').then(r=>r.update()).catch(()=>{})}
 let mcpSession='',mcpProtocol='2025-03-26',mcpCounter=0;
 async function rpc(url,method,params={},token='',session=''){
  const sameOrigin=url.startsWith('/');let headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'};if(sameOrigin)headers['X-Orah-Request']='1';if(token)headers.Authorization='Bearer '+token;if(session)headers['Mcp-Session-Id']=session;if(method!=='initialize')headers['MCP-Protocol-Version']=mcpProtocol;
@@ -682,13 +682,5 @@ function runSlash(cmd){
  pantherStatus();setInterval(()=>{if(!document.hidden)pantherStatus()},30000);
 })();
 
-/* Panther 3D tilt: pointer-fine only, transform-only, reduced-motion safe */
-(function pantherTilt(){
- if(matchMedia('(prefers-reduced-motion: reduce)').matches||matchMedia('(pointer: coarse)').matches)return;
- const bind=el=>{if(el.dataset.tilt)return;el.dataset.tilt='1';el.classList.add('tilt3d');
-  el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
-   el.style.transform='perspective(800px) rotateX('+(-y*10)+'deg) rotateY('+(x*12)+'deg) translateY(-3px)'});
-  el.addEventListener('pointerleave',()=>{el.style.transform=''})};
- const scan=()=>document.querySelectorAll('.ideas button,.promptCard,.pantherHero').forEach(bind);
- scan();new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
-})();
+/* Simple tools menu */
+(function(){const b=$('toolsBtn'),m=$('toolsMenu');if(!b||!m)return;b.onclick=()=>{m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};document.addEventListener('click',e=>{if(!m.hidden&&!m.contains(e.target)&&e.target!==b){m.hidden=true;b.setAttribute('aria-expanded','false')}})})();
