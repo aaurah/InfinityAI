@@ -47,4 +47,11 @@ class PantherTest(unittest.TestCase):
         html=read('index.html')
         self.assertNotIn('topmodel',html)  # legacy hidden model bar removed
         self.assertNotIn('orah-orb',html)  # old orb logo removed
+    def test_3d_layer(self):
+        css,js=read('account.css'),read('account.js')
+        for token in ['perspective:1100px','preserve-3d','pantherFloat','cyanPulse','pointer:coarse']:
+            self.assertIn(token,css,token)
+        self.assertIn('pantherTilt',js)
+        self.assertIn('prefers-reduced-motion: reduce',js)
+        self.assertNotIn('WebGL',js)
 if __name__=='__main__': unittest.main()

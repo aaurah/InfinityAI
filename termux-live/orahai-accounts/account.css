@@ -279,3 +279,28 @@ dialog::backdrop{background:rgba(0,4,8,.72);backdrop-filter:blur(4px)}
 .reactionOn{color:var(--accent)!important;border-color:var(--accent)!important;box-shadow:var(--glow)}
 @media(max-width:720px){.pantherHero{width:84px;height:84px}header{gap:6px}#statusPill{padding:6px 8px;font-size:11px}#export{display:none}.composer{border-radius:22px}.toolBtn{padding:7px 8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ===== Cyan Panther 3D layer ===== */
+:root{--depth:0 24px 60px rgba(0,0,0,.55),0 4px 18px rgba(0,229,255,.14)}
+#welcome{perspective:1100px}
+.pantherHero{transform:rotateX(8deg) rotateY(-10deg);transform-style:preserve-3d;filter:drop-shadow(0 26px 28px rgba(0,0,0,.65)) drop-shadow(0 0 26px rgba(0,229,255,.55));animation:pantherFloat 6s ease-in-out infinite}
+.pantherMark{filter:drop-shadow(0 6px 10px rgba(0,0,0,.6)) drop-shadow(0 0 8px rgba(0,229,255,.6))}
+@keyframes pantherFloat{0%,100%{transform:rotateX(8deg) rotateY(-10deg) translateY(0)}50%{transform:rotateX(4deg) rotateY(6deg) translateY(-10px)}}
+@keyframes cyanPulse{0%,100%{box-shadow:0 0 14px rgba(0,229,255,.35)}50%{box-shadow:0 0 30px rgba(0,229,255,.65)}}
+.ideas{perspective:1000px}
+.ideas button,.promptCard{transform-style:preserve-3d;box-shadow:var(--depth);will-change:transform}
+.ideas button:hover,.promptCard:hover{border-color:var(--accent)}
+.composer{transform:translateZ(0);box-shadow:var(--depth),inset 0 1px 0 rgba(140,252,255,.22),inset 0 -14px 28px rgba(0,153,255,.10)}
+.primary{animation:cyanPulse 3.2s ease-in-out infinite;transform:translateY(-1px)}
+.primary:active{transform:translateY(2px) scale(.96)}
+button:active{transform:translateY(1px)}
+.msg{box-shadow:0 14px 34px rgba(0,0,0,.30)}
+.msg.assistant{transform:perspective(900px) rotateX(.4deg)}
+aside{box-shadow:18px 0 50px rgba(0,0,0,.45)}
+dialog{box-shadow:var(--depth),0 0 40px rgba(0,229,255,.18)}
+dialog[open]{animation:pantherIn .28s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pantherIn{from{opacity:0;transform:perspective(900px) rotateX(7deg) translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+#statusPill{box-shadow:inset 0 1px 0 rgba(140,252,255,.25),0 8px 22px rgba(0,0,0,.4)}
+.tilt3d{transition:transform .18s ease-out}
+@media(pointer:coarse){.pantherHero{animation:none;transform:none}.ideas button,.promptCard{will-change:auto}}
+@media(prefers-reduced-motion:reduce){.pantherHero,.primary,dialog[open]{animation:none!important}.tilt3d{transition:none!important}}

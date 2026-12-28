@@ -683,3 +683,14 @@ function runSlash(cmd){
  /* usage/queue pill */
  pantherStatus();setInterval(()=>{if(!document.hidden)pantherStatus()},30000);
 })();
+
+/* Panther 3D tilt: pointer-fine only, transform-only, reduced-motion safe */
+(function pantherTilt(){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||matchMedia('(pointer: coarse)').matches)return;
+ const bind=el=>{if(el.dataset.tilt)return;el.dataset.tilt='1';el.classList.add('tilt3d');
+  el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
+   el.style.transform='perspective(800px) rotateX('+(-y*10)+'deg) rotateY('+(x*12)+'deg) translateY(-3px)'});
+  el.addEventListener('pointerleave',()=>{el.style.transform=''})};
+ const scan=()=>document.querySelectorAll('.ideas button,.promptCard,.pantherHero').forEach(bind);
+ scan();new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
+})();
