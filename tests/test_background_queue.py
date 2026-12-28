@@ -120,11 +120,11 @@ class BackgroundQueueTest(unittest.TestCase):
         keys = [f'{i + 1:064x}' for i in range(4)]
         results = [call('start', k, g, {'message': 'Tell me story'})
                    for k, g in zip(keys, guests)]
-        # Nobody is rejected: two run, two queue with a position.
+        # Nobody is rejected: three run in parallel, one queues.
         self.assertEqual([r[0] for r in results], [200] * 4)
         states = [r[1]['state'] for r in results]
-        self.assertEqual(states.count('running'), 2)
-        self.assertEqual(states.count('queued'), 2)
+        self.assertEqual(states.count('running'), 3)
+        self.assertEqual(states.count('queued'), 1)
         for r in results:
             if r[1]['state'] == 'queued':
                 self.assertGreaterEqual(r[1]['queue_position'], 1)
@@ -133,7 +133,8 @@ class BackgroundQueueTest(unittest.TestCase):
         self.assertEqual(call('poll', keys[0], 'A')[0], 200)
         self.up.release.set()
         self.wait_done(keys)
-        self.assertLessEqual(self.up.max_concurrent, 2)
+        self.assertLessEqual(self.up.max_concurrent, 3)
+        self.assertGreaterEqual(self.up.max_concurrent, 2)  # truly parallel
         for k, g in zip(keys, guests):
             status, body = call('poll', k, g)
             self.assertEqual(status, 200)
@@ -156,15 +157,15 @@ class BackgroundQueueTest(unittest.TestCase):
         self.wait_done(keys[:4] + ['f' * 64])
 
     def test_stop_queued_job_never_runs(self):
-        keys = [f'{i + 21:064x}' for i in range(3)]
-        for k, g in zip(keys, 'ABC'):
+        keys = [f'{i + 21:064x}' for i in range(4)]
+        for k, g in zip(keys, 'ABCD'):
             call('start', k, g, {'message': 'x'})
-        status, body = call('stop', keys[2], 'C')
+        status, body = call('stop', keys[3], 'D')
         self.assertEqual(status, 200)
         self.assertTrue(body['finished'])
         self.up.release.set()
         self.wait_done(keys)
-        self.assertEqual(self.up.entered, 2)  # stopped job never ran
+        self.assertEqual(self.up.entered, 3)  # stopped job never ran
 
     def test_unknown_job_404_frontend_restarts(self):
         # Server restart wipes in-memory jobs: poll is 404 and the
