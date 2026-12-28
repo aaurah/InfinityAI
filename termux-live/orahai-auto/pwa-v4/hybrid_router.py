@@ -5,15 +5,20 @@ token, chat seamlessly retries on the local Termux Ollama model. A circuit
 breaker stops every request paying a dead-primary probe timeout, and
 recovery is automatic once the breaker window passes and a probe succeeds.
 """
-import contextlib, fcntl, json, os, pathlib, threading, time, urllib.error
+import contextlib, fcntl, json, os, pathlib, re, threading, time, urllib.error
 LOCAL = 'http://127.0.0.1:11434'
 FALLBACK = 'qwen2.5:0.5b'
 ANDROID_ID = 'android:' + FALLBACK
 # Best inbuilt model first; only used when actually installed locally.
 PREFERRED_LOCAL = ('qwen2.5:3b','llama3.2:3b','qwen2.5:1.5b','llama3.2:1b',
                    'gemma3:1b','qwen2.5:0.5b','llama3.2:latest')
-MIN_AVAILABLE_KIB = 2560 * 1024
-MIN_SWAP_FREE_KIB = 128 * 1024
+# Memory admission scales with the actual inbuilt model instead of a flat
+# 2.5 GiB gate: a ~0.4 GiB 0.5b model must run on a phone with ~1.6 GiB
+# available, while a 3b model still needs far more headroom.
+MIB = 1024 * 1024
+SYSTEM_RESERVE_MIB = 640
+RUNTIME_OVERHEAD_MIB = 192
+ABSOLUTE_FLOOR_MIB = 512
 TTL = 8
 PROBE_TIMEOUT = 1.5
 PRIMARY_TIMEOUT = 12
@@ -27,15 +32,61 @@ def _env_int(name, default, lo, hi):
     try: return max(lo, min(hi, int(os.environ.get(name, default))))
     except Exception: return default
 
-def memory_ok():
+def memory_snapshot():
+    """Meminfo in KiB; {} when unreadable (fail closed)."""
     try:
         mem = {}
         for line in pathlib.Path('/proc/meminfo').read_text().splitlines():
             parts=line.split()
             if len(parts)>1: mem[parts[0].rstrip(':')]=int(parts[1])
-        return mem.get('MemAvailable',0)>=MIN_AVAILABLE_KIB and (not mem.get('SwapTotal',0) or mem.get('SwapFree',0)>=MIN_SWAP_FREE_KIB)
+        return mem
     except Exception:
-        return False
+        return {}
+
+def _params_b(model):
+    m=re.search(r'[:\-]([0-9]+(?:\.[0-9]+)?)(b|m)\b', str(model).lower())
+    if not m: return None
+    value=float(m.group(1))
+    return value/1000 if m.group(2)=='m' else value
+
+def model_plan(model, size_bytes=0, mem=None, loaded=False):
+    """Scaled admission plan: slots 0/1/2, context and token cap.
+
+    Required = weights (skipped when already resident in Ollama, since
+    MemAvailable already excludes them) + KV cache per slot + runtime
+    overhead + system reserve. A second parallel slot needs its own KV
+    plus extra headroom, so low memory degrades to one slot instead of
+    blocking chat entirely. Heavy swap use adds a bounded reserve rather
+    than hard-blocking a small model that otherwise fits.
+    """
+    if mem is None: mem=memory_snapshot()
+    avail_mib=mem.get('MemAvailable',0)//1024
+    params=_params_b(model)
+    if size_bytes and size_bytes>0:
+        weights_mib=int(size_bytes/MIB*1.2)
+    elif params:
+        weights_mib=int(params*650*1.2)
+    else:
+        weights_mib=1100
+    if params is not None and params<=0.7: ctx=1024
+    elif params is not None and params<=1.7: ctx=1536
+    else: ctx=2048
+    kv_mib=int(min(384, max(48, (params or 1.5)*96))*(ctx/1024))
+    reserve=384 if loaded else SYSTEM_RESERVE_MIB
+    if mem.get('SwapTotal',0) and mem.get('SwapFree',0)<128*1024:
+        reserve+=128
+    base=(0 if loaded else weights_mib)+kv_mib+RUNTIME_OVERHEAD_MIB+reserve
+    slots=0
+    if avail_mib>=ABSOLUTE_FLOOR_MIB and avail_mib>=base:
+        slots=2 if avail_mib>=base+kv_mib+320 else 1
+    tight=slots and avail_mib<base*1.15
+    return {'slots':slots,'num_ctx':ctx,
+            'num_predict':192 if tight else (256 if ctx<=1024 else 384),
+            'available_mib':int(avail_mib),'required_mib':int(base),
+            'weights_mib':int(weights_mib),'loaded':bool(loaded)}
+
+def memory_ok(model=None, size_bytes=0, loaded=False):
+    return model_plan(model or FALLBACK, size_bytes, loaded=loaded)['slots']>=1
 
 def read_json(request,url,timeout):
     with request(url,timeout=timeout) as response:
@@ -82,18 +133,45 @@ def discover(request,remote,force=False):
             _mark_primary_down()
     local_online=False
     local_models=[]
+    local_sizes={}
     try:
         data=read_json(request,LOCAL+'/api/tags',2)
         local_online=True
-        local_models=[m.get('name') for m in data.get('models',[]) if isinstance(m,dict) and isinstance(m.get('name'),str)]
+        for m in data.get('models',[]):
+            if isinstance(m,dict) and isinstance(m.get('name'),str):
+                local_models.append(m['name'])
+                if isinstance(m.get('size'),(int,float)) and m['size']>0:
+                    local_sizes[m['name']]=int(m['size'])
     except Exception:
         pass
-    chosen=next((m for m in PREFERRED_LOCAL if m in local_models), None)
+    loaded=set()
+    try:
+        data=read_json(request,LOCAL+'/api/ps',2)
+        loaded={m.get('name') for m in data.get('models',[]) if isinstance(m,dict)}
+    except Exception:
+        pass
+    mem=memory_snapshot()
+    candidates=[m for m in PREFERRED_LOCAL if m in local_models]
+    # Best model that actually fits current memory; a big installed model
+    # must not block a smaller installed one that can answer.
+    chosen=None; plan=None
+    for m in candidates:
+        candidate_plan=model_plan(m,local_sizes.get(m,0),mem,m in loaded)
+        if candidate_plan['slots']>=1:
+            chosen,plan=m,candidate_plan;break
+    if chosen is None and candidates:
+        chosen=min(candidates,key=lambda m:model_plan(m,local_sizes.get(m,0),mem,m in loaded)['required_mib'])
+        plan=model_plan(chosen,local_sizes.get(chosen,0),mem,chosen in loaded)
     installed=chosen is not None
-    safe=memory_ok()
+    safe=bool(plan and plan['slots']>=1)
     state={'iphone_online':phone_online,'iphone_models':phone,'android_online':local_online,
            'android_installed':installed,'android_ready':installed and safe,
            'android_memory_ok':safe,'android_model':chosen or FALLBACK,
+           'android_model_size':local_sizes.get(chosen,0) if chosen else 0,
+           'android_loaded':bool(chosen and chosen in loaded),
+           'android_slots':plan['slots'] if plan else 0,
+           'android_memory_available_mib':plan['available_mib'] if plan else mem.get('MemAvailable',0)//1024,
+           'android_memory_required_mib':plan['required_mib'] if plan else 0,
            'primary_circuit_open':primary_circuit_open()}
     with _lock: _cache=(time.monotonic(),state)
     return state
@@ -212,27 +290,32 @@ def fit_fallback_prompt(prompt, budget=FALLBACK_PROMPT_BUDGET):
 def _fallback_chat(request,state,prompt,limit,stream,lock_path):
     if not state['android_installed']:
         raise RouteError('OrahAI unavailable and no inbuilt model installed')
-    if not memory_ok():
+    model=state.get('android_model') or FALLBACK
+    plan=model_plan(model,state.get('android_model_size',0),loaded=state.get('android_loaded',False))
+    if plan['slots']<1:
         raise RouteError('OrahAI unavailable; inbuilt model paused to protect memory')
     fitted=fit_fallback_prompt(prompt)
-    # Two fallback slots so two users stream together when primary is off;
-    # a third waits via the caller's fair queue/429 retry.
+    # Adaptive slots: two users stream together when memory allows; low
+    # memory runs one slot and the next user queues/retries, not errors
+    # as unavailable. Extra users wait via the caller's fair queue/429.
     guard=None
-    for suffix in ('','.2'):
+    for suffix in ('','.2')[:plan['slots']]:
         candidate=open(str(lock_path)+suffix,'a')
         try:
             fcntl.flock(candidate,fcntl.LOCK_EX|fcntl.LOCK_NB);guard=candidate;break
         except BlockingIOError:
             candidate.close()
     if guard is None: raise RouteError('Inbuilt model busy; retry shortly',429)
-    model=state.get('android_model') or FALLBACK
-    big=model!=FALLBACK
     with guard:
         try:
-            if not memory_ok(): raise RouteError('Inbuilt model paused to protect memory')
+            # Only an absolute floor re-check here: once the model starts
+            # loading MemAvailable drops by its weights, and re-applying
+            # the full admission formula would block its own request.
+            if memory_snapshot().get('MemAvailable',0)//1024<256:
+                raise RouteError('Inbuilt model paused to protect memory')
             params={'model':model,'messages':fitted,'stream':stream,'keep_alive':0,
-                    'options':{'num_ctx':2048 if big else 1024,
-                               'num_predict':min(limit,384 if big else 256),
+                    'options':{'num_ctx':plan['num_ctx'],
+                               'num_predict':min(limit,plan['num_predict']),
                                'num_thread':2,'temperature':0.3}}
             try:
                 upstream=request(LOCAL+'/api/chat',params,timeout=75)

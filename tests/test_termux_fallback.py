@@ -31,6 +31,8 @@ class Fake:
             return sse('primary answer')
         if url.endswith('/api/tags'):
             return Resp(json.dumps({'models':[{'name':m} for m in self.local_models]}).encode())
+        if url.endswith('/api/ps'):
+            return Resp(json.dumps({'models':[]}).encode())
         if url.endswith('/api/chat'):
             self.local_calls+=1; self.local_prompts.append(data)
             time.sleep(0.05)
@@ -40,10 +42,10 @@ class Fake:
 class FallbackTest(unittest.TestCase):
     def setUp(self):
         hr._cache=None; hr._primary_down_until=0
-        self._mem=hr.memory_ok; hr.memory_ok=lambda: True
+        self._mem=hr.memory_snapshot; hr.memory_snapshot=lambda: {'MemAvailable':8*1024*1024,'SwapTotal':1024*1024,'SwapFree':1024*1024}
         self.tmp=tempfile.TemporaryDirectory(); self.lock=str(Path(self.tmp.name)/'inference.lock')
     def tearDown(self):
-        hr.memory_ok=self._mem; hr._cache=None; hr._primary_down_until=0; self.tmp.cleanup()
+        hr.memory_snapshot=self._mem; hr._cache=None; hr._primary_down_until=0; self.tmp.cleanup()
     def chat(self,fake,selected='auto',prompt=None):
         prompt=prompt or [{'role':'user','content':'hi'}]
         with hr.open_chat(fake,REMOTE,selected,prompt,128,True,self.lock) as (up,model,local):
