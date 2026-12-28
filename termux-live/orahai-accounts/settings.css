@@ -1,43 +1,37 @@
-#settingsDialog.settings-sheet{padding:0;width:min(100%,560px);max-width:100%;height:min(94dvh,920px);max-height:94dvh;background:#121212;color:#f4f4f4;border:1px solid #292929;border-radius:30px;overflow:hidden;box-sizing:border-box}#settingsDialog[open]{display:flex;flex-direction:column}.settings-head{position:relative;display:flex;align-items:center;justify-content:center;min-height:76px;background:#1b1b1b;border-bottom:1px solid #292929;flex-shrink:0}.settings-head h2{font-size:21px;margin:0}.settings-head #closeSettings{position:absolute;left:18px;width:46px;height:46px;border-radius:50%;font-size:32px;padding:0;background:#353535;border:1px solid #666;color:white}.settings-scroll{overflow:auto;flex:1;padding:12px 18px 24px}.setting-group{margin:0 0 30px}.setting-group h3{font-size:14px;color:#999;margin:0 18px 10px;font-weight:600}.setting-card{background:#242424;border-radius:24px;overflow:hidden}.setting-row{margin:0!important;border:0!important;border-radius:0!important;background:none!important;color:inherit!important;width:100%;text-align:left;box-sizing:border-box}.setting-row summary,.setting-link{display:flex;align-items:center;gap:14px;min-height:57px;padding:12px 20px!important;box-sizing:border-box;font-size:16px;cursor:pointer}.setting-row summary{list-style:none}.setting-row summary::-webkit-details-marker{display:none}.setting-row+.setting-row{border-top:1px solid #393939!important}.si{width:24px;color:#aaa;font-size:22px;text-align:center}.chev{margin-left:auto;color:#888;font-size:24px}.setting-body{padding:0 20px 18px 58px;color:#bbb;font-size:14px}.setting-body label{display:block;margin:10px 0}.setting-body select{display:block;max-width:100%;margin-top:6px}.settings-search{display:flex;align-items:center;gap:10px;background:#303030;border:1px solid #666;border-radius:32px;margin:8px 24px max(16px,env(safe-area-inset-bottom));padding:8px 16px;flex-shrink:0}.settings-search input{background:transparent;border:0;color:white;width:100%;min-width:0;outline:none}.setting-link[data-setting-action=accountLogout]{color:#ff5454!important}.setting-row[hidden],.setting-group[hidden]{display:none!important}
-/* Use the same live theme tokens as OrahAI chat. */
-#settingsDialog.settings-sheet{background:var(--bg);color:var(--text);border-color:var(--line)}
-.settings-head{background:var(--side);border-color:var(--line)}
-.settings-head #closeSettings{background:var(--panel);border-color:var(--line);color:var(--accent)}
-.setting-group h3,.setting-body,.chev{color:var(--muted)}
-.setting-card{background:var(--panel);border:1px solid var(--line)}
-.si{color:var(--accent)}
-.setting-row+.setting-row{border-top-color:var(--line)!important}
-.settings-search{background:var(--panel);border-color:var(--line);color:var(--accent)}
-.settings-search input{color:var(--text)}
-.settings-search input::placeholder{color:var(--muted)}
-
-body:not(.light) #settingsDialog.settings-sheet{background:rgba(4,18,24,.88);color:var(--text);border-color:var(--line);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);}
-body:not(.light) .settings-head,body:not(.light) .setting-card,body:not(.light) .settings-search,body:not(.light) .settings-head #closeSettings{background:var(--panel);border-color:var(--line);}
-body:not(.light) .setting-row+.setting-row{border-top-color:var(--line)!important;}
-body:not(.light) .setting-body,body:not(.light) .setting-group h3,body:not(.light) .si,body:not(.light) .chev{color:var(--muted);}
-
-#settingsDialog{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
-
-/* Cyan Panther */
-#settingsDialog.settings-sheet{border-color:var(--line);box-shadow:0 0 34px rgba(0,229,255,.25)}
-.si{color:var(--accent)}
-
-/* Panther Redesign settings: equal fonts, unified rows/icons */
-#settingsDialog.settings-sheet{width:min(640px,100%);border-radius:32px}
-.settings-head{min-height:76px;padding:12px 20px}
-.settings-head h2{font-size:var(--fs-h2,24px)!important;line-height:1.25}
-.settings-head #closeSettings{left:16px;width:48px;height:48px;font-size:var(--fs-title,20px)!important;display:grid;place-items:center}
-.settings-scroll{padding:20px 20px 28px}
-.setting-group{margin:0 0 24px}
-.setting-group h3{font-size:var(--fs-caption,13px)!important;letter-spacing:.14em;text-transform:uppercase;margin:0 8px 10px}
-.setting-card{border-radius:24px}
-.setting-row summary,.setting-link{min-height:64px;padding:12px 20px!important;gap:16px;font-size:var(--fs-body,16px)!important;line-height:1.5}
-.si{width:40px;height:40px;flex:none;display:grid;place-items:center;border:1px solid var(--line);border-radius:14px;background:rgba(0,229,255,.08);font-size:var(--fs-body,16px)!important;color:var(--accent)}
-.chev{font-size:var(--fs-title,20px)!important;line-height:1}
-.setting-body{padding:4px 20px 20px 76px;font-size:var(--fs-body,16px)!important;line-height:1.55}
-.setting-body label,.setting-body p{font-size:var(--fs-body,16px)!important}
-.setting-body select,.setting-body button{min-height:48px;font-size:var(--fs-body,16px)!important;border-radius:14px;padding:10px 14px}
-.settings-search{min-height:60px;margin:12px 20px max(18px,env(safe-area-inset-bottom));padding:6px 18px;border-radius:999px}
-.settings-search span{font-size:var(--fs-title,20px)!important;color:var(--accent)}
-.settings-search input{font-size:var(--fs-body,16px)!important;min-height:48px}
-@media(max-width:720px){#settingsDialog.settings-sheet{height:100dvh;max-height:100dvh;border-radius:0}.settings-scroll{padding:16px 14px 24px}.setting-body{padding-left:20px}}
+/* OrahAI brand-new Settings — category tabs, equal type, 3D glass rows. */
+.settingsSheet{width:min(920px,96vw);padding:26px}
+.settingsSearch{display:flex;align-items:center;gap:10px;border:1px solid var(--line);
+  background:var(--panel-2);border-radius:999px;padding:6px 8px 6px 18px;margin-bottom:18px;box-shadow:var(--shadow-card)}
+.settingsSearch input{flex:1;border:0;background:transparent;min-height:44px;outline:none;padding:6px}
+.settingsLayout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:18px;align-items:start}
+.settingsNav{display:grid;gap:8px;position:sticky;top:0}
+.settingsNav button{min-height:var(--row-h);text-align:left;border-radius:18px;background:transparent;border-color:transparent;font-weight:700}
+.settingsNav button[aria-selected="true"]{background:var(--accent-soft);border-color:var(--line);color:var(--accent);box-shadow:var(--shadow-card)}
+.settingsPanels{min-width:0}
+.setting-group{margin:0 0 22px}
+.setting-group>h3{margin:4px 4px 12px;color:var(--muted);font-size:var(--fs-caption);
+  font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.setting-card{border:1px solid var(--line-soft);background:var(--panel-2);border-radius:26px;
+  overflow:hidden;box-shadow:var(--shadow-card)}
+.setting-row{display:block;width:100%;border:0;border-radius:0;background:transparent;text-align:left;padding:0}
+.setting-row+.setting-row{border-top:1px solid var(--line-soft)}
+.setting-row summary,.setting-link{
+  min-height:64px;display:flex;align-items:center;gap:14px;padding:12px 18px;cursor:pointer;
+  font-size:var(--fs-body);font-weight:650;list-style:none}
+.setting-row summary::-webkit-details-marker{display:none}
+.setting-row summary:hover,.setting-link:hover{background:var(--accent-soft)}
+.si{width:40px;height:40px;flex:none;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:14px;background:var(--accent-soft);border:1px solid var(--line);color:var(--accent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.chev{margin-left:auto;color:var(--muted);font-size:var(--fs-title)}
+.setting-body{padding:4px 20px 20px 72px;color:var(--muted)}
+.setting-body label{color:var(--text)}
+.setting-body p{margin:12px 0}
+.setting-body button{min-height:44px;border-radius:14px}
+@media(max-width:720px){
+  .settingsSheet{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;padding:20px 16px}
+  .settingsLayout{grid-template-columns:1fr}
+  .settingsNav{display:flex;overflow-x:auto;position:static;padding-bottom:4px}
+  .settingsNav button{flex:none;min-height:48px}
+  .setting-body{padding-left:20px}
+}
