@@ -203,3 +203,15 @@ body:not(.growth-dashboard){height:100vh;height:100dvh;height:var(--orah-viewpor
 .bindingCode{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:32px;font-weight:750;letter-spacing:.35em;text-align:center;margin:8px 0}
 #handoffAddress{overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
 #handoffExpiry,#handoffApproveExpiry{color:var(--muted);font-size:13px}
+
+/* all-format attachments */
+.attChips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#attachment{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.attChip{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:7px 10px;max-width:100%;font-size:13px}
+.attChip .attMeta{display:grid;min-width:0}.attChip .attMeta strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+.attChip .attMeta small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.attChip .attThumb{width:44px;height:44px;object-fit:cover;border-radius:8px}
+.attChip .attMedia{max-width:240px;max-height:160px;border-radius:8px}
+.attChip progress{width:90px}
+.attChip a{color:var(--accent)}
+body.dropping .composer{outline:2px dashed var(--accent);outline-offset:3px}
