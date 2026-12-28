@@ -401,7 +401,7 @@ async function publicTermuxCheck(prompt){
  finally{a.content.textContent=entry.content;a.content.dataset.raw=entry.content;renderMcpStatus(a,entry.content);actions(a);save();list();controller=null;send.disabled=false;status('Diagnostic finished');$('chat').scrollTop=$('chat').scrollHeight}
 }
 
-;(()=>{const el=document.getElementById('chatFontSize');if(!el)return;const valid=['14','16','18','20'];let v='16';try{const saved=localStorage.getItem('orah-chat-font');if(valid.includes(saved))v=saved}catch{}function apply(){document.documentElement.style.setProperty('--orah-chat-font',el.value+'px');try{localStorage.setItem('orah-chat-font',el.value)}catch{}}el.value=v;apply();el.addEventListener('change',apply)})();
+;(()=>{const el=document.getElementById('chatFontSize');if(!el)return;const valid=['13','14','15','16','18','20'];let v='15';try{const saved=localStorage.getItem('orah-chat-font');if(valid.includes(saved))v=saved}catch{}function apply(){document.documentElement.style.setProperty('--orah-chat-font',el.value+'px');try{localStorage.setItem('orah-chat-font',el.value)}catch{}}el.value=v;apply();el.addEventListener('change',apply)})();
 
 ;(()=>{
 const launch=document.createElement('button');launch.type='button';launch.textContent='AI Diagnostics & QA';document.getElementById('sidebar').append(launch);

@@ -4,7 +4,7 @@ def read(p): return (ROOT/p).read_text()
 class RedesignTest(unittest.TestCase):
  def test_equal_type_scale(self):
   css=read('account.css');setcss=read('termux-live/orahai-accounts/settings.css')
-  for t in ['--fs-body:var(--orah-chat-font,16px)','--fs-caption','--fs-title','--fs-h2','--row-h:56px','--ctl-h:48px']:
+  for t in ['--fs-body:var(--orah-chat-font,15px)','--fs-caption','--fs-title','--fs-h2','--row-h:56px','--ctl-h:48px']:
    self.assertIn(t,css)
   self.assertIn('min-height:64px',setcss)
   self.assertIn('font-size:var(--fs-body)',setcss)
@@ -19,7 +19,7 @@ class RedesignTest(unittest.TestCase):
   html,js=read('index.html'),read('account.js')
   self.assertIn('Font size (all text equal)',html)
   self.assertNotIn('Micro (8 px)',html)
-  self.assertIn("const valid=['14','16','18','20'];let v='16';",js)
+  self.assertIn("const valid=['13','14','15','16','18','20'];let v='15';",js)
  def test_mcp_new_working(self):
   html,js,css=read('index.html'),read('account.js'),read('account.css')
   self.assertIn('id="mcpTest"',html);self.assertIn("$('mcpTest').onclick",js)

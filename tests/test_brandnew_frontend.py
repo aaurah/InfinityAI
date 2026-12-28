@@ -32,7 +32,7 @@ class BrandNewFrontend(unittest.TestCase):
 
     def test_equal_fonts_and_3d(self):
         css = read('account.css')
-        for token in ['--fs-body:var(--orah-chat-font,16px)', '--fs-caption', '--fs-title',
+        for token in ['--fs-body:var(--orah-chat-font,15px)', '--fs-caption', '--fs-title',
                       '--fs-h2', '--row-h:56px', '--ctl-h:48px', 'perspective:1100px',
                       'preserve-3d', 'pantherFloat', 'cyanPulse', 'pointer:coarse',
                       'prefers-reduced-motion', 'min-height:44px']:
@@ -51,6 +51,25 @@ class BrandNewFrontend(unittest.TestCase):
                       '/account/background-', '/account/panther-status',
                       "discover('/account/termux-mcp','')", "d.principal!=='owner'"]:
             self.assertIn(token, js, token)
+
+    def test_compact_mobile_no_overlap_or_clipping(self):
+        css, html, js = read('account.css'), read('index.html'), read('account.js')
+        # smaller equal default, capped further on phones
+        self.assertIn('--fs-body:var(--orah-chat-font,15px)', css)
+        self.assertIn('--fs-body:min(var(--orah-chat-font,15px),14px)', css)
+        self.assertIn("let v='15'", js)
+        self.assertIn('<option value="15" selected>Compact (15 px)</option>', html)
+        # sidebar sections can never overlap: fixed flex children + own chat scroll
+        self.assertIn('.rail>*{flex:none}', css)
+        self.assertIn('.chatList{overflow-y:auto;max-height:34dvh', css)
+        # full logo never clipped; status pill shrinks instead
+        self.assertIn('.wordmark{flex:none;white-space:nowrap}', css)
+        self.assertIn('.statusPill{min-width:0;overflow:hidden;text-overflow:ellipsis}', css)
+        self.assertIn('>Orah</span>', html)
+        # 360-430px compact rules
+        self.assertIn('@media(max-width:430px)', css)
+        self.assertIn('width:min(320px,90vw)', css)
+        self.assertIn('--ctl-h:44px;--row-h:48px', css)
 
     def test_copies_and_cache(self):
         for f in ['index.html', 'account.js', 'account.css', 'sw.js', 'manifest.webmanifest', 'panther.svg']:

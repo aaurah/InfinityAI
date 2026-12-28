@@ -9,7 +9,7 @@
   --bg:#010507;--bg-2:#031017;--panel:rgba(6,24,32,.78);--panel-solid:#071820;
   --panel-2:rgba(10,37,49,.72);--line:rgba(0,229,255,.22);--line-soft:rgba(127,216,235,.14);
   --text:#eafcff;--muted:#9fc6d1;--danger:#ff7a90;
-  --fs-body:var(--orah-chat-font,16px);
+  --fs-body:var(--orah-chat-font,15px);
   --fs-caption:calc(var(--fs-body)*.8125);
   --fs-title:calc(var(--fs-body)*1.25);
   --fs-h2:calc(var(--fs-body)*1.5);
@@ -303,4 +303,46 @@ kbd{border:1px solid var(--line);border-bottom-width:3px;border-radius:8px;paddi
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
   .pantherHero,.ambient__orb{animation:none}
+}
+
+/* compact fit: smaller equal font, no sidebar overlap, no logo clipping */
+.rail>*{flex:none}
+.rail__nav{display:flex;flex-direction:column;min-height:0}
+.chatList{overflow-y:auto;max-height:34dvh;scrollbar-width:thin;padding-right:2px}
+.wordmark{flex:none;white-space:nowrap}
+.wordmark__name,.wordmark__ai{white-space:nowrap}
+.rail__brand .wordmark{min-width:0}
+.statusPill{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.commandBar{min-width:0}
+.commandBar .wordmark{flex:none}
+@media(max-width:900px){
+  :root{--fs-body:min(var(--orah-chat-font,15px),14px);--ctl-h:44px;--row-h:48px}
+  .rail{gap:10px;padding:16px 14px}
+  .chatList{max-height:30dvh}
+  .chatList>button{min-height:48px;padding:8px 12px}
+  .rail__tools button,.rail__account button,.rail__account a{min-height:44px;padding:8px 12px}
+  .newChatButton{min-height:48px}
+  .commandBar{min-height:60px;padding:8px 10px;gap:8px;border-radius:20px}
+  .statusPill{max-width:34vw;padding:8px 10px}
+  .heroCard{padding:22px 16px 20px}
+  .pantherHero{width:88px;height:88px}
+  h1{font-size:calc(var(--fs-body)*1.9)}
+  .ideas button{min-height:76px;padding:14px}
+  .composer{padding:10px;border-radius:24px}
+  .composer textarea{min-height:52px}
+  .tools button,.tools select{min-height:44px;padding:8px 10px}
+  .sendButton{width:48px;height:48px;min-height:48px}
+  .setting-row summary,.setting-link{min-height:56px;padding:10px 14px}
+}
+@media(max-width:430px){
+  .appShell{padding:8px}
+  .rail{inset:8px auto 8px 8px;width:min(320px,90vw)}
+  .pantherMark{width:34px;height:34px}
+  .wordmark{gap:8px;font-size:calc(var(--fs-body)*1.2)}
+  .statusPill{max-width:30vw}
+  .conversation{padding:14px 10px}
+  .msg{padding:12px;margin:9px 0}
+  .heroCard__chips span{padding:6px 10px}
+  .dock .fine{display:none}
+  #webSearchIndicator{display:block}
 }
