@@ -1,0 +1,23 @@
+{
+  "source": "https://github.com/simple-icons/simple-icons/tree/16.40.0/icons",
+  "brand_icons_retrieved": [
+    "github",
+    "cloudflare",
+    "gmail",
+    "calendar",
+    "drive",
+    "notion",
+    "figma",
+    "supabase",
+    "maps"
+  ],
+  "fallback_icons": [
+    "termux",
+    "slack",
+    "outlook",
+    "onedrive",
+    "teams"
+  ],
+  "catalogue_count": 40,
+  "notes": "Other icons are local illustrative designs; trademarks belong to their owners."
+}

@@ -63,3 +63,4 @@ Thumbs.db
 *.pem
 __pycache__/
 backups/
+owner_password.py
