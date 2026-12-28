@@ -11,7 +11,7 @@ class RedesignTest(unittest.TestCase):
   self.assertIn('.setting-row .si',css)
  def test_new_layout(self):
   html,css=read('index.html'),read('account.css')
-  for t in ['simple','rail__nav','rail__search','heroCard','simple20261229','settingsNav','data-settings-tab']:
+  for t in ['simple','rail__nav','rail__search','grokEmpty','grok20261229','settingsNav','data-settings-tab']:
    self.assertIn(t,html)
   for t in ['.rail{','width:280px','.commandBar{','.composerRow{']:
    self.assertIn(t,css)
