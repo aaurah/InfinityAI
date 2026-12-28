@@ -247,16 +247,16 @@ let failed=false,model='',segments=0,continuous=!sentImages.length&&shouldContin
 try{
  while(!controller.signal.aborted){
   const follow=segments>0;
-  const payload={attachment_ids:follow?[]:sentFiles.map(f=>f.id),message:follow?'Continue with NEW material from the last sentence, progressing the plot or task. Do not repeat or recap. Segment '+(segments+1)+'. Original request: '+prompt:prompt,mode:requestedMode==='agent'?'reason':requestedMode,agent:requestedMode==='agent',model:requestedModel,images:follow?[]:sentImages.map(x=>x.split(',')[1]),history:follow?[{role:'user',content:prompt},{role:'assistant',content:a.content.textContent.slice(-2000)}]:history,continuous,web_search:web.allowed};
+  let payload={attachment_ids:follow?[]:sentFiles.map(f=>f.id),message:follow?'Continue with NEW material from the last sentence, progressing the plot or task. Do not repeat or recap. Segment '+(segments+1)+'. Original request: '+prompt:prompt,mode:requestedMode==='agent'?'reason':requestedMode,agent:requestedMode==='agent',model:requestedModel,images:follow?[]:sentImages.map(x=>x.split(',')[1]),history:follow?[{role:'user',content:prompt},{role:'assistant',content:a.content.textContent.slice(-2000)}]:history,continuous,web_search:web.allowed};
   const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
   pending.backgroundKey=key;pending.backgroundBase=pending.content;save();
-  let offset=0,done=false,started=false;
+  let offset=0,done=false,started=false,restarts=0,segmentText='';
   async function bg(action,data){const r=await fetch('/account/background-'+action,{method:'POST',headers:orahHeaders({'Content-Type':'application/json'}),credentials:'same-origin',body:JSON.stringify({key,...data})});if(!r.ok)throw Error('Background HTTP '+r.status);return r.json()}
   const stop=()=>{bg('stop',{}).catch(()=>{})};controller.signal.addEventListener('abort',stop,{once:true});
   while(!controller.signal.aborted){
    let result;
-   try{result=await bg(started?'poll':'start',started?{offset}:{payload,offset});started=true}catch(e){if(/HTTP (400|403|404|429|503)/.test(e.message))throw e;status('Reconnecting to background generation…');await new Promise(r=>setTimeout(r,2500));continue}
-   for(const z of result.events){offset++;if(z.model){model=z.model;a.label.textContent='OrahAI · '+(brandedModel(model))}if(z.phase)status(publicLabel(z.phase));if(z.delta){a.content.textContent+=z.delta;pending.content=a.content.textContent;pending.model=model;scheduleSave();const pane=$('chat');if(pane.scrollHeight-pane.scrollTop-pane.clientHeight<240)pane.scrollTop=pane.scrollHeight}if(z.error)throw Error(z.error);if(z.done){if(!pending.content.trim())throw Error('Model returned no answer');done=true}}
+   try{result=await bg(started?'poll':'start',started?{offset}:{payload,offset});started=true}catch(e){if(/HTTP 404/.test(e.message)&&started&&restarts<3){restarts++;started=false;offset=0;if(segmentText.trim())payload={...payload,attachment_ids:[],images:[],message:'Continue with NEW material from the last sentence, progressing the plot or task. Do not repeat or recap. Original request: '+prompt,history:[{role:'user',content:prompt},{role:'assistant',content:segmentText.slice(-2000)}]};status('Reconnecting — resuming generation…');continue}if(/HTTP (429|503)/.test(e.message)){status('AI busy — queued, waiting your turn…');await new Promise(r=>setTimeout(r,3000));continue}if(/HTTP (400|403)/.test(e.message))throw e;status('Reconnecting to background generation…');await new Promise(r=>setTimeout(r,2500));continue}
+   for(const z of result.events){offset++;if(z.model){model=z.model;a.label.textContent='OrahAI · '+(brandedModel(model))}if(z.phase)status(publicLabel(z.phase));if(z.delta){segmentText+=z.delta;a.content.textContent+=z.delta;pending.content=a.content.textContent;pending.model=model;scheduleSave();const pane=$('chat');if(pane.scrollHeight-pane.scrollTop-pane.clientHeight<240)pane.scrollTop=pane.scrollHeight}if(z.error)throw Error(z.error);if(z.done){if(!pending.content.trim())throw Error('Model returned no answer');done=true}}
    if(result.finished)break;
    await new Promise(r=>setTimeout(r,1000));
   }
@@ -289,7 +289,7 @@ async function recoverBackground(){
  finally{const stopped=controller.signal.aborted;m.interrupted=!finished;delete m.backgroundKey;delete m.backgroundBase;save();controller=null;b.disabled=false;$('stop').hidden=true;render();status(chatDeletedWhileProcessing?'Chat deleted':stopped?'Stopped by you':finished?'Ready':'Response interrupted — use Retry');chatDeletedWhileProcessing=false}
 }
 recoverBackground();
-if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v5'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v5','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=5').then(r=>r.update()).catch(()=>{})}
+if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v6'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v6','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=6').then(r=>r.update()).catch(()=>{})}
 let mcpSession='',mcpProtocol='2025-03-26',mcpCounter=0;
 async function rpc(url,method,params={},token='',session=''){
  const sameOrigin=url.startsWith('/');let headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'};if(sameOrigin)headers['X-Orah-Request']='1';if(token)headers.Authorization='Bearer '+token;if(session)headers['Mcp-Session-Id']=session;if(method!=='initialize')headers['MCP-Protocol-Version']=mcpProtocol;
