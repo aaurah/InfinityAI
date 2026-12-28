@@ -5,13 +5,13 @@
 <meta name="theme-color" content="#000000">
 <meta name="description" content="OrahAI — your local intelligence. Private AI chat running on your own device.">
 <meta name="color-scheme" content="dark light">
-<link rel="apple-touch-icon" href="/icon-192.png?v=grok20261229">
+<link rel="apple-touch-icon" href="/icon-192.png?v=composer20261229">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OrahAI — Local intelligence</title>
-<link rel="stylesheet" href="/account.css?v=grok20261229">
-<link rel="stylesheet" href="/settings.css?v=grok20261229">
-<link rel="icon" type="image/png" href="/icon-192.png?v=grok20261229">
+<link rel="stylesheet" href="/account.css?v=composer20261229">
+<link rel="stylesheet" href="/settings.css?v=composer20261229">
+<link rel="icon" type="image/png" href="/icon-192.png?v=composer20261229">
 </head>
 <body class="simple grok">
 <button type="button" id="sidebarBackdrop" aria-label="Close menu" hidden>
@@ -20,7 +20,7 @@
 <aside id="sidebar" class="rail" aria-label="Conversations">
 <div class="rail__brand">
 <span class="wordmark" aria-label="OrahAI">
-<img class="pantherMark" src="/panther.svg?v=grok20261229" alt="" aria-hidden="true">
+<img class="pantherMark" src="/panther.svg?v=composer20261229" alt="" aria-hidden="true">
 <span class="wordmark__name">Orah</span>
 <span class="wordmark__ai">AI</span>
 </span> <button type="button" id="closeSidebar" aria-label="Close menu">✕</button>
@@ -65,7 +65,7 @@
 <button id="menu" type="button" aria-label="Toggle conversations" aria-expanded="false" aria-controls="sidebar">☰</button>
 <div class="wordmark wordmark--mobile">
 <span class="wordmark" aria-label="OrahAI">
-<img class="pantherMark" src="/panther.svg?v=grok20261229" alt="" aria-hidden="true">
+<img class="pantherMark" src="/panther.svg?v=composer20261229" alt="" aria-hidden="true">
 <span class="wordmark__name">Orah</span>
 <span class="wordmark__ai">AI</span>
 </span>
@@ -77,7 +77,7 @@
 <div id="messages" class="messages" role="log" aria-label="Messages" aria-live="off">
 </div>
 <div id="welcome" class="welcome">
-<div class="grokEmpty"><img class="pantherGhost" src="/panther.svg?v=grok20261229" alt="">
+<div class="grokEmpty"><img class="pantherGhost" src="/panther.svg?v=composer20261229" alt="">
 <div id="privateIntro" hidden><h1>Private Chat</h1><p>This chat won't appear in history and will be fully erased</p></div></div>
 </div>
 <button id="scrollBottom" type="button" aria-label="Scroll to latest message" hidden>↓ Latest</button>
@@ -119,6 +119,7 @@
 <label for="message" class="sr">Message</label>
 <textarea enterkeyhint="send" id="message" placeholder="Ask Anything" rows="1" maxlength="12000" aria-describedby="charCount"></textarea>
 <span id="charCount" class="sr" aria-live="off"></span>
+<span class="composerSpacer" aria-hidden="true"></span>
 <button id="voice" type="button" aria-label="Voice input" title="Voice input" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button>
 <button id="stop" aria-label="Stop generation" type="button" hidden>■</button>
 <button class="primary sendButton" type="submit" aria-label="Send message">↑</button>
@@ -422,7 +423,7 @@
 <dialog id="accountDialog" class="accountSheet" aria-labelledby="authTitle">
 <div class="auth-brand">
 <span class="wordmark">
-<img class="pantherMark" src="/panther.svg?v=grok20261229" alt="" aria-hidden="true">
+<img class="pantherMark" src="/panther.svg?v=composer20261229" alt="" aria-hidden="true">
 <span class="wordmark__name">Orah</span>
 <span class="wordmark__ai">AI</span>
 </span>
@@ -507,13 +508,13 @@
 </ul>
 <button type="button" id="closeShortcuts">Close</button>
 </dialog>
-<script src="/account.js?v=grok20261229">
+<script src="/account.js?v=composer20261229">
 </script>
-<script src="/auth.js?v=grok20261229">
+<script src="/auth.js?v=composer20261229">
 </script>
-<script src="/connect.js?v=grok20261229">
+<script src="/connect.js?v=composer20261229">
 </script>
-<script src="/settings.js?v=grok20261229">
+<script src="/settings.js?v=composer20261229">
 </script>
 </body>
 </html>
