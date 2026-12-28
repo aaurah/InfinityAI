@@ -11,9 +11,13 @@
 .settings-search input{color:var(--text)}
 .settings-search input::placeholder{color:var(--muted)}
 
-body:not(.light) #settingsDialog.settings-sheet{background:rgba(17,26,21,.84);color:var(--text);border-color:var(--line);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);}
+body:not(.light) #settingsDialog.settings-sheet{background:rgba(4,18,24,.88);color:var(--text);border-color:var(--line);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);}
 body:not(.light) .settings-head,body:not(.light) .setting-card,body:not(.light) .settings-search,body:not(.light) .settings-head #closeSettings{background:var(--panel);border-color:var(--line);}
 body:not(.light) .setting-row+.setting-row{border-top-color:var(--line)!important;}
 body:not(.light) .setting-body,body:not(.light) .setting-group h3,body:not(.light) .si,body:not(.light) .chev{color:var(--muted);}
 
 #settingsDialog{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+
+/* Cyan Panther */
+#settingsDialog.settings-sheet{border-color:var(--line);box-shadow:0 0 34px rgba(0,229,255,.25)}
+.si{color:var(--accent)}

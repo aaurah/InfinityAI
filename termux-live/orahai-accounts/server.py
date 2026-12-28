@@ -238,6 +238,19 @@ def public_text(s):
 def allowed_models():
  # Model allowlist (M6): auto + public aliases for gateway models.
  return {'auto',*public_model_map()}
+
+def panther_status_payload(principal,provider,queue_running,queue_queued,mcp_public):
+ # Branded, minimised status for the Panther UI. Owner MCP tool names are
+ # never included here; the owner panel discovers them via the existing
+ # trusted-device /account/termux-mcp proxy only.
+ return {'principal':principal if principal in ('guest','account','owner') else 'guest',
+  'online':bool(provider.get('iphone_online') or provider.get('android_ready')),
+  'fallback_ready':bool(provider.get('android_ready')),
+  'fallback_installed':bool(provider.get('android_installed')),
+  'queue_running':max(0,int(queue_running)),'queue_queued':max(0,int(queue_queued)),
+  'image_generation':False,'mcp_public':bool(mcp_public),
+  'owner_mcp':principal=='owner'}
+
 class H(http.server.BaseHTTPRequestHandler):
  protocol_version='HTTP/1.0'
  server_version='OrahAI';sys_version=''
@@ -362,12 +375,26 @@ class H(http.server.BaseHTTPRequestHandler):
    if not attachments:return self.err(503,'Attachments unavailable')
    owner,_c=attachment_owner(self)
    return attachments.serve(self,p.rsplit('/',1)[-1],owner)
-  assets={'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript'),'/icon-192.png':('icon-192.png','image/png'),'/icon-512.png':('icon-512.png','image/png')}
+  assets={'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript'),'/icon-192.png':('icon-192.png','image/png'),'/icon-512.png':('icon-512.png','image/png'),'/panther.svg':('panther.svg','image/svg+xml')}
   if p in assets:
    name,mime=assets[p];return self.static(name,mime)
   if p in ('/','/account.js','/account.css'):
    name,typ={'/':('index.html','text/html; charset=utf-8'),'/account.js':('account.js','text/javascript'),'/account.css':('account.css','text/css')}[p]
    return self.static(name,typ)
+  if p=='/account/panther-status':
+   if not limit('panther-status:'+self.client_ip(),60,60):return self.err(429,'Too many requests')
+   who=chat_principal(self)
+   if who=='owner' and not device_revalidated(self.device_bearer()):who='guest'
+   try:st=provider_status()
+   except Exception:st={}
+   running=queued=0
+   try:
+    import background_chat
+    with background_chat.lock:
+     running=sum(1 for j in background_chat.jobs.values() if j.get('state')=='running' and not j['done'])
+     queued=sum(1 for j in background_chat.jobs.values() if j.get('state')=='queued' and not j['done'])
+   except Exception:pass
+   return self.response(200,panther_status_payload(who,st,running,queued,True))
   if p=='/account/models':
    if not limit('models:'+self.client_ip(),60,60):return self.err(429,'Too many requests')
    try:
