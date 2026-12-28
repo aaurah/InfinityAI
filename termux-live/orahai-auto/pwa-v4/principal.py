@@ -13,6 +13,7 @@ accounts server before forwarding.
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import time
 from pathlib import Path
@@ -70,37 +71,63 @@ def _secret():
     return raw
 
 
-def _signature(principal, ts):
-    return hmac.new(_secret(), f'{principal}.{ts}'.encode(), hashlib.sha256).hexdigest()
+_OWNER_RE = re.compile(r'(guest|account|owner):[A-Za-z0-9_:\-]{1,128}')
 
 
-def sign_headers(principal):
-    """Headers the accounts server attaches when forwarding to the engine."""
+def _signature(principal, ts, owner_key=''):
+    msg = f'{principal}.{ts}.{owner_key}' if owner_key else f'{principal}.{ts}'
+    return hmac.new(_secret(), msg.encode(), hashlib.sha256).hexdigest()
+
+
+def sign_headers(principal, owner_key=None):
+    """Headers the accounts server attaches when forwarding to the engine.
+
+    owner_key is the stable attachment/job ownership key (guest:<hash>,
+    account:<uid>, owner:<device>) derived server-side from the real
+    session. Signing it lets the internal chat call resolve the caller's
+    own attachments without forwarding session cookies; a client cannot
+    forge another principal's key (it never sees the secret).
+    """
     if principal not in PRINCIPALS:
         principal = 'guest'
+    if not owner_key or not _OWNER_RE.fullmatch(owner_key) \
+            or not owner_key.startswith(principal + ':'):
+        owner_key = ''
     ts = str(int(time.time()))
-    return {
+    headers = {
         'X-Orah-Principal': principal,
         'X-Orah-Principal-Ts': ts,
-        'X-Orah-Principal-Sig': _signature(principal, ts),
+        'X-Orah-Principal-Sig': _signature(principal, ts, owner_key),
     }
+    if owner_key:
+        headers['X-Orah-Owner-Key'] = owner_key
+    return headers
 
 
-def verify(headers):
-    """Return the authenticated principal, or 'guest' for anything invalid."""
+def verify_owner(headers):
+    """Return (principal, owner_key|None); invalid anything = guest/None."""
     try:
         principal = headers.get('X-Orah-Principal', '')
         ts = headers.get('X-Orah-Principal-Ts', '')
         sig = headers.get('X-Orah-Principal-Sig', '')
+        owner_key = headers.get('X-Orah-Owner-Key', '') or ''
         if principal not in PRINCIPALS or not ts.isdigit() or not sig:
-            return 'guest'
+            return 'guest', None
+        if owner_key and (not _OWNER_RE.fullmatch(owner_key)
+                           or not owner_key.startswith(principal + ':')):
+            return 'guest', None
         if abs(int(time.time()) - int(ts)) > MAX_AGE:
-            return 'guest'
-        if not hmac.compare_digest(sig, _signature(principal, ts)):
-            return 'guest'
-        return principal
+            return 'guest', None
+        if not hmac.compare_digest(sig, _signature(principal, ts, owner_key)):
+            return 'guest', None
+        return principal, owner_key or None
     except Exception:
-        return 'guest'
+        return 'guest', None
+
+
+def verify(headers):
+    """Return the authenticated principal, or 'guest' for anything invalid."""
+    return verify_owner(headers)[0]
 
 
 def intent_allowed(intent, principal):

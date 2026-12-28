@@ -63,9 +63,19 @@ def chat_principal(h):
 def attachment_owner(h):
  # Stable ownership key per principal; guests get an HttpOnly cookie so
  # their uploads are not readable by other guests. Returns (key, cookie|None).
+ # Internal background-worker call: signed owner key carries the real
+ # session identity (cookies are not forwarded); honour only HMAC-valid.
+ if principal and h.headers.get('X-Orah-Principal-Sig'):
+  _who,_key=principal.verify_owner(h.headers)
+  if _key:return _key,None
  who=chat_principal(h)
- if who=='owner':return 'owner:'+h.device_id(),None
- if who=='account':return 'account:'+str(h.session()[0]),None
+ if who=='owner':
+  # Signed owner principal without device cookie must not collapse to a
+  # shared/guessable key: fail closed with an unmatchable key.
+  return ('owner:'+h.device_id() if h.device_bearer() else 'owner:unsigned'),None
+ if who=='account':
+  _uid=h.session()[0]
+  return ('account:'+str(_uid) if _uid else 'account:unsigned'),None
  try:
   t=SimpleCookie(h.headers.get('Cookie',''))['__Host-orah_att'].value
   if re.fullmatch('[A-Za-z0-9_-]{43}',t):return 'guest:'+hashlib.sha256(t.encode()).hexdigest(),None
@@ -759,7 +769,7 @@ class H(http.server.BaseHTTPRequestHandler):
     # Compose both tranches: internal token (H1, when configured) AND the
     # HMAC-signed session principal (C1). The token authenticates this
     # service; it must never upgrade a guest/account principal to owner.
-    fwd_headers={'Content-Type':'application/json',**security.internal_headers(),**(principal.sign_headers(chat_principal(self)) if principal else {})}
+    fwd_headers={'Content-Type':'application/json',**security.internal_headers(),**(principal.sign_headers(chat_principal(self),attachment_owner(self)[0]) if principal else {})}
     with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438/api/chat',data=json.dumps(req).encode(),headers=fwd_headers),timeout=120) as res:
      if not streaming:
       z=security.load_json_capped(res,1048576);return self.response(200,{'answer':z['message']['content'][:200000],'model':branded_model(z.get('model',model))})
