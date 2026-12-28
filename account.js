@@ -290,7 +290,7 @@ async function recoverBackground(){
  finally{const stopped=controller.signal.aborted;m.interrupted=!finished;delete m.backgroundKey;delete m.backgroundBase;save();controller=null;b.disabled=false;$('stop').hidden=true;render();status(chatDeletedWhileProcessing?'Chat deleted':stopped?'Stopped by you':finished?'Ready':'Response interrupted — use Retry');chatDeletedWhileProcessing=false}
 }
 recoverBackground();
-if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v6'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v6','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=8').then(r=>r.update()).catch(()=>{})}
+if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v6'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v6','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=9').then(r=>r.update()).catch(()=>{})}
 let mcpSession='',mcpProtocol='2025-03-26',mcpCounter=0;
 async function rpc(url,method,params={},token='',session=''){
  const sameOrigin=url.startsWith('/');let headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'};if(sameOrigin)headers['X-Orah-Request']='1';if(token)headers.Authorization='Bearer '+token;if(session)headers['Mcp-Session-Id']=session;if(method!=='initialize')headers['MCP-Protocol-Version']=mcpProtocol;
@@ -401,7 +401,7 @@ async function publicTermuxCheck(prompt){
  finally{a.content.textContent=entry.content;a.content.dataset.raw=entry.content;renderMcpStatus(a,entry.content);actions(a);save();list();controller=null;send.disabled=false;status('Diagnostic finished');$('chat').scrollTop=$('chat').scrollHeight}
 }
 
-;(()=>{const el=document.getElementById('chatFontSize');if(!el)return;const valid=['14','16','18','20'];let v='16';try{const saved=localStorage.getItem('orah-chat-font');if(valid.includes(saved))v=saved}catch{}function apply(){document.documentElement.style.setProperty('--orah-chat-font',el.value+'px');try{localStorage.setItem('orah-chat-font',el.value)}catch{}}el.value=v;apply();el.addEventListener('change',apply)})();
+;(()=>{const el=document.getElementById('chatFontSize');if(!el)return;const valid=['13','14','15','16','18','20'];let v='15';try{const saved=localStorage.getItem('orah-chat-font');if(valid.includes(saved))v=saved}catch{}function apply(){document.documentElement.style.setProperty('--orah-chat-font',el.value+'px');try{localStorage.setItem('orah-chat-font',el.value)}catch{}}el.value=v;apply();el.addEventListener('change',apply)})();
 
 ;(()=>{
 const launch=document.createElement('button');launch.type='button';launch.textContent='AI Diagnostics & QA';document.getElementById('sidebar').append(launch);

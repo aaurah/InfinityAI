@@ -1,1 +1,564 @@
-<!doctype html><html lang="en"><head><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#020608"><meta name="description" content="OrahAI — your local intelligence. Private AI chat running on your own device."><meta name="color-scheme" content="dark light"><link rel="apple-touch-icon" href="/icon-192.png?v=redesign20261229"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>OrahAI — Local intelligence</title><link rel="stylesheet" href="/account.css?v=redesign20261229"><link rel="stylesheet" href="/settings.css?v=redesign20261229"><link rel="icon" type="image/png" href="/icon-192.png?v=redesign20261229"></head><body class="panther-redesign"><button type="button" id="sidebarBackdrop" aria-label="Close menu" hidden></button><aside id="sidebar" aria-label="Conversations"><div class="brand"><span class="orah-wordmark" aria-label="OrahAI"><img class="pantherMark" src="/panther.svg?v=redesign20261229" alt="" aria-hidden="true"><span class="orah-rah">rah</span><span class="orah-ai">AI</span></span> <button type="button" id="closeSidebar" aria-label="Close menu">✕</button></div><button type="button" id="newChat" class="new">＋ New conversation</button><nav class="sideNav" aria-label="Workspace"><span class="sideNavLabel">Workspace</span><div class="sideSearch"><label for="filter">Recent conversations</label><input id="filter" type="search" placeholder="Search chats & messages" aria-label="Search chats and messages" autocomplete="off" enterkeyhint="search"><label for="folderFilter">Folder / tag</label><select id="folderFilter" aria-label="Filter by folder or tag"><option value="">All folders & tags</option></select></div><div id="chats" role="list" aria-label="Conversation list"></div></nav><div class="sideTools"><button id="promptLibrary" type="button">✦ Prompt library</button><button id="bookmarksOpen" type="button">★ Bookmarks</button><button id="statusOpen" type="button">◉ Status & MCP</button><button id="exportAll" type="button">⇩ Export all</button><button id="importChats" type="button">⇪ Import</button><input id="importFile" type="file" accept=".json,application/json" hidden><button id="shortcutsOpen" type="button" aria-label="Keyboard shortcuts">⌨ Shortcuts</button></div><div class="sidebottom"><button type="button" id="accountOpen">Account · <span id="accountLabel">Guest</span></button><a href="/admin">Administrator login</a><button type="button" id="mcpSettings">⌘ MCP Connections</button><button type="button" id="settings">⚙ Settings</button><small>Private guest workspace</small></div><a href="/developer">Developer API</a></aside><main><header class="orah-chat-header"><button id="menu" type="button" aria-label="Toggle conversations" aria-expanded="false" aria-controls="sidebar">☰</button><div class="brand mobilebrand"><span class="orah-wordmark" aria-label="OrahAI"><img class="pantherMark" src="/panther.svg?v=redesign20261229" alt="" aria-hidden="true"><span class="orah-rah">rah</span><span class="orah-ai">AI</span></span></div><button type="button" id="statusPill" aria-label="Open status and MCP panel">● Checking…</button><button type="button" id="shareChat" aria-label="Share conversation">↗ Share</button><button style="margin-inline-start:auto!important;flex-shrink:0" id="topChatOptions" aria-label="Conversation options">⋯</button><button type="button" id="export" aria-label="Export conversation">⇩ Export</button></header><section id="chat"><div id="messages" role="log" aria-label="Messages" aria-live="off"></div><div id="welcome"><div class="heroCard"><img class="pantherHero" src="/panther.svg?v=redesign20261229" alt="OrahAI panther"><p class="eyebrow">YOUR LOCAL INTELLIGENCE</p><h1>What shall we explore?</h1><p class="muted heroSub">Think, build and discover with your own AI.</p></div><div class="ideas"><button type="button" data-prompt="Explain a complex topic simply"><strong>✦ Learn</strong><small>Understand something new</small></button><button type="button" data-prompt="Write a Python function to sort a list"><strong>⌘ Code</strong><small>Build and debug</small></button><button type="button" data-prompt="Brainstorm an original project"><strong>◇ Create</strong><small>Explore new ideas</small></button><button type="button" data-prompt="Compare two ways to solve a problem"><strong>◉ Reason</strong><small>Think through a problem</small></button></div></div><button id="scrollBottom" type="button" aria-label="Scroll to latest message" hidden>↓ Latest</button></section><footer><div id="onboarding" hidden><span>🐆 Panther tips: type <strong>/</strong> for commands · ✦ prompt library · attach any file · ★ bookmark replies</span><button type="button" id="onboardingClose" aria-label="Dismiss tips">Got it</button></div><p id="status" role="status"></p><div id="slashMenu" role="listbox" aria-label="Slash commands" hidden></div><form id="send"><div class="composer"><div id="attachment" hidden></div><label for="message" class="sr">Message</label><textarea enterkeyhint="send" id="message" placeholder="Ask OrahAI anything… (Enter to send, Shift+Enter for new line)" rows="2" maxlength="12000" aria-describedby="charCount"></textarea><span id="charCount" aria-live="off"></span><div class="controls"><div class="tools"><button id="attach" type="button" aria-label="Attach any file" title="Attach any file — Excel, Word, PDF, images, video, audio, zip…">📎</button><input id="file" type="file" multiple hidden><button id="promptBtn" type="button" class="toolBtn" aria-label="Open prompt library">✦ Prompts</button><button id="webToggle" type="button" class="toolBtn" aria-pressed="false" aria-label="Toggle web search">🌐 Web</button><button id="imageGen" type="button" class="toolBtn" disabled title="Image generation is not configured on this OrahAI yet" aria-label="Image generation not configured">🎨 Image</button><label class="sr" for="mode">Mode</label><select id="mode"><option value="auto">Orah Nexus</option><option value="fast">Orah Pulse</option><option value="reason">Orah Cortex</option><option value="multi">Orah Synapse</option><option value="code">Orah Forge</option></select><label class="continuous iconToggle" title="Continuous generation"><input id="continuous" type="checkbox" aria-label="Continuous generation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 6M18 17a7 7 0 0 1-12 1l-2-6"/></svg></label><button id="voice" type="button" class="composerIcon" aria-label="Voice input" title="Voice input" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button></div><button id="stop" aria-label="Stop generation" title="Stop generation" type="button" hidden>■ Stop</button><button class="primary" type="submit" aria-label="Send message">↑</button></div></div></form><p id="webSearchIndicator" class="fine" role="status">Web search: off by default — only an explicit “Search on web:” request uses public web sources.</p><p class="fine">Local AI · No account required · No hourly message quota · AI may make mistakes</p></footer></main><dialog id="settingsDialog" class="settings-sheet"><div class="settings-head"><button type="button" id="closeSettings" aria-label="Close settings">×</button><h2>Settings</h2></div><div class="settings-scroll"><section class="setting-group"><h3>App</h3><div class="setting-card"><details class="setting-row"><summary><span class="si">◐</span><span>Appearance</span><span class="chev">›</span></summary><div class="setting-body"><label>Appearance <select id="theme"><option value="dark">AMOLED</option><option value="light">Light</option></select></label><label>Panther accent <select id="accentPicker"><option value="cyan">Cyan panther</option><option value="violet">Violet</option><option value="emerald">Emerald</option><option value="amber">Amber</option></select></label><label>Font size (all text equal) <select id="chatFontSize"><option value="14">Small (14 px)</option><option value="16">Medium (16 px)</option><option value="18">Large (18 px)</option><option value="20">Extra large (20 px)</option></select></label><label>Chat readability preset <select id="readabilityPreset"><option value="1.50,12">Line spacing 1.50 · padding 12px</option><option value="1.60,12">Line spacing 1.60 · padding 12px</option><option value="1.60,18">Line spacing 1.60 · padding 18px</option><option value="1.65,12">Line spacing 1.65 · padding 12px</option><option value="1.70,12">Line spacing 1.70 · padding 12px</option><option value="1.70,20">Line spacing 1.70 · padding 20px</option><option value="1.75,12">Line spacing 1.75 · padding 12px</option><option value="1.75,14">Line spacing 1.75 · padding 14px</option><option value="1.80,12">Line spacing 1.80 · padding 12px</option><option value="1.80,15">Line spacing 1.80 · padding 15px</option><option value="1.80,16">Line spacing 1.80 · padding 16px</option><option value="1.80,20">Line spacing 1.80 · padding 20px</option><option value="1.90,12">Line spacing 1.90 · padding 12px</option><option value="1.90,20">Line spacing 1.90 · padding 20px</option></select></label></div></details><details class="setting-row"><summary><span class="si">◎</span><span>App installation</span><span class="chev">›</span></summary><div class="setting-body">Install OrahAI using your browser’s Add to Home Screen option.</div></details><details class="setting-row"><summary><span class="si">♧</span><span>Notifications</span><span class="chev">›</span></summary><div class="setting-body">Browser push notifications are not configured.</div></details></div></section><section class="setting-group"><h3>OrahAI</h3><div class="setting-card"><details class="setting-row"><summary><span class="si">⚙</span><span>Customize OrahAI</span><span class="chev">›</span></summary><div class="setting-body">Choose a model from the chat model selector.</div></details><button class="setting-row setting-link" data-setting-action="mcpSettings"><span class="si">⌘</span><span>Connectors & MCP</span><span class="chev">›</span></button><button class="setting-row setting-link" data-setting-action="developer"><span class="si">⌗</span><span>Developer API</span><span class="chev">›</span></button><button class="setting-row setting-link" data-setting-action="accountOpen"><span class="si">◉</span><span>Account & wallet</span><span class="chev">›</span></button></div></section><section class="setting-group"><h3>Voice</h3><div class="setting-card"><details class="setting-row"><summary><span class="si">♬</span><span>Voice & dictation</span><span class="chev">›</span></summary><div class="setting-body">Use the microphone and speaker controls in chat. Voice availability depends on your browser and local engines.</div></details></div></section><section class="setting-group"><h3>Data & Information</h3><div class="setting-card"><details class="setting-row"><summary><span class="si">▤</span><span>Data controls</span><span class="chev">›</span></summary><div class="setting-body"><label><input id="remember" type="checkbox"> Save chats in this browser (opt-in)</label><p id="rememberNote">Off by default for new users: chats, images and background-generation data are not saved. If you opt in, chat text is saved in this browser; images and background data are still not saved. Turning saving off deletes the saved browser copy. Signing out also clears local chats and sensitive browser data.</p><label><input id="webSearch" type="checkbox"> Allow web search for factual prompts</label><p>Off by default. When on, a factual prompt may send a search query to public web sources (shown in the status line and under the composer). When off, prompts are not sent to web search; an explicit “Search on web:” request is blocked until you turn this on. Earlier messages are never silently reused as a search query.</p></div></details><details class="setting-row"><summary><span class="si">▱</span><span>Storage</span><span class="chev">›</span></summary><div class="setting-body"><p id="settingsStorage"></p><button id="clear">Clear saved chats</button></div></details><button class="setting-row setting-link" data-setting-action="export"><span class="si">⇩</span><span>Export conversation</span><span class="chev">›</span></button></div></section><section class="setting-group"><h3>Support</h3><div class="setting-card"><details class="setting-row"><summary><span class="si">ⓘ</span><span>About OrahAI</span><span class="chev">›</span></summary><div class="setting-body">Local AI · OrahAI Nexus</div></details><details class="setting-row"><summary><span class="si">⚑</span><span>Report a problem</span><span class="chev">›</span></summary><div class="setting-body">Describe the problem and include the error message when contacting your administrator.</div></details></div></section><section class="setting-group"><h3></h3><div class="setting-card"><button class="setting-row setting-link" data-setting-action="accountLogout"><span class="si">⇥</span><span>Sign out</span><span class="chev">›</span></button></div></section></div><div class="settings-search"><span>⌕</span><input id="settingsSearch" placeholder="Search settings" aria-label="Search settings"></div></dialog><dialog id="imageViewer"><button id="closeImage" type="button">Close ✕</button><img id="fullImage" alt="Full image"></dialog><dialog id="mcpDialog" aria-labelledby="mcpHeading"><header class="mc-head"><div><span class="mc-kicker">ORAH AI / INTEGRATIONS</span><h2 id="mcpHeading">MCP Connections</h2><p>Connect and inspect your tools.</p></div><button type="button" id="closeMcp" aria-label="Close connections" title="Close">✕</button></header><section class="mc-panel"><div class="mc-kicker">BUILT-IN SERVER</div><strong>OrahAI</strong><p id="defaultMcp" role="status">Checking built-in connection…</p><p class="muted">Public read-only tools</p></section><section class="mc-panel"><div class="mc-kicker">SERVER CONFIGURATION</div><label>Connection<select id="mcpPreset"><option value="termux">Termux · built-in</option><option value="custom">+ Add custom MCP server</option></select></label><label id="mcpNameLabel">Connection name<input id="mcpName" maxlength="80" placeholder="GitHub, Cloudflare, etc."></label><label id="mcpUrlLabel">Server URL<input id="mcpUrl" type="url" value="https://mcp.orahdex.site/mcp" placeholder="https://server.example/mcp"></label><label for="mcpTransport">Transport</label><select id="mcpTransport"><option value="http">Streamable HTTP</option></select><fieldset class="mcpAuth"><legend>Authentication</legend><label><input type="radio" name="mcpAuth" value="none"> Public / no authentication</label><label><input type="radio" name="mcpAuth" value="bearer" checked> Private / bearer token</label><label><input type="radio" name="mcpAuth" value="oauth" disabled> OAuth · unavailable</label></fieldset><label id="mcpTokenLabel">Bearer token · remember trusted device<input id="mcpToken" type="password" autocomplete="off" spellcheck="false"></label><p id="mcpAuthNote" class="muted" role="status"></p><div class="mc-actions"><button type="button" id="mcpConnect">Connect &amp; discover</button><button type="button" id="mcpTest">Test connection</button><button type="button" id="mcpDisconnect">Disconnect</button><button id="mcpRemove" type="button">Remove saved server</button></div></section><section class="mc-panel"><div class="mc-kicker">CONNECTION STATUS</div><p id="mcpStatus" role="status" aria-live="polite">Not tested</p><details open><summary>Discovered tools</summary><div id="mcpTools"></div></details></section><p class="mc-foot">Public availability does not grant administrator access.</p></dialog><script src="/account.js?v=redesign20261229"></script><dialog id="chatMenuDialog"><h3 id="chatMenuTitle"></h3><button type="button" id="chatNew">＋ New chat</button><button type="button" id="chatShare">↗ Share</button><button type="button" id="chatPin">Pin chat</button><button type="button" id="chatProject">Add to project / folder</button><button type="button" id="chatTags">Tags</button><button type="button" id="chatFiles">Uploaded files</button><button type="button" id="chatFind">Find in chat</button><button type="button" id="chatArchive">Archive</button><button type="button" id="chatRename">Rename</button><button type="button" id="chatExport">Export Markdown</button><button type="button" id="chatExportJson">Export JSON</button><div id="chatRenameRow" hidden><label for="chatRenameInput">Rename chat</label><input id="chatRenameInput" maxlength="120" autocomplete="off"><button id="chatRenameSave" type="button">Save name</button></div><button type="button" id="chatDelete">Delete conversation</button><button type="button" id="chatMenuCancel">Cancel</button></dialog><dialog id="accountDialog" aria-labelledby="authTitle"><div class="auth-brand"><span class="orah-wordmark"><img class="pantherMark" src="/panther.svg?v=redesign20261229" alt="" aria-hidden="true"><span class="orah-rah">rah</span><span class="orah-ai">AI</span></span></div><h2 id="authTitle">Welcome to OrahAI</h2><p class="auth-sub">Sign in or create your private workspace.</p><label>Email<input id="authEmail" type="email" autocomplete="email"></label><label>Password<input id="authPassword" type="password" autocomplete="current-password" spellcheck="false" autocapitalize="off"></label><button type="button" id="accountLogin">Sign in</button><button type="button" id="accountSignup">Sign up</button><div class="auth-divider"><span>or continue with a wallet</span></div><button type="button" id="mobileConnect">Connect mobile wallet</button><div id="walletHandoff" hidden><p>Binding code — enter this exact code in your wallet browser. Never share it with anyone else:</p><p id="handoffBindingCode" class="bindingCode" aria-label="Binding code"></p><p id="handoffExpiry" role="status"></p><a id="metaHandoff">Open MetaMask to approve</a><button id="copyHandoff">Copy connection link for Rabby</button><label>For Rabby or other wallet browsers, copy this connection link<input id="handoffUrl" readonly></label></div><div id="handoffApprove" hidden><label>Binding code from your original browser<input id="handoffCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" spellcheck="false" placeholder="6-digit code"></label><p id="handoffAddress" role="status"></p><label><input id="handoffConfirmAddress" type="checkbox"> I confirm the wallet address shown is mine and the binding code matches my original browser</label><p id="handoffApproveExpiry" role="status"></p></div><button type="button" id="walletLogin">Connect browser wallet</button><button type="button" id="accountLogout" hidden>Sign out</button><p id="authStatus"></p><button type="button" id="accountClose" aria-label="Close account dialog">×</button></dialog><script src="/auth.js?v=redesign20261229"></script><script src="/connect.js?v=redesign20261229"></script><script src="/settings.js?v=redesign20261229"></script><dialog id="promptDialog" aria-labelledby="promptTitle"><h2 id="promptTitle">✦ Prompt library</h2><p class="muted">Tap a template — it fills the composer, nothing sends until you press send.</p><div id="promptGrid" class="promptGrid"></div><button type="button" id="promptClose">Close</button></dialog><dialog id="bookmarksDialog" aria-labelledby="bookmarksTitle"><h2 id="bookmarksTitle">★ Bookmarked messages</h2><div id="bookmarkList"></div><button type="button" id="bookmarksClose">Close</button></dialog><dialog id="statusDialog" aria-labelledby="statusTitle"><h2 id="statusTitle">◉ OrahAI status & MCP</h2><div id="statusGrid" class="statusGrid" role="status"></div><h3>Owner MCP tools</h3><div id="ownerMcp"><p class="muted">Checking access…</p></div><button type="button" id="statusRefresh">Refresh</button> <button type="button" id="statusClose">Close</button></dialog><dialog id="shortcutsDialog" aria-labelledby="shortcutsTitle"><h2 id="shortcutsTitle">Keyboard shortcuts</h2><ul class="shortcutList"><li><kbd>Enter</kbd> Send message</li><li><kbd>Shift</kbd>+<kbd>Enter</kbd> New line</li><li><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> Search chats</li><li><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>O</kbd> New chat</li><li><kbd>Esc</kbd> Stop generation / close menu</li><li><kbd>?</kbd> This help</li></ul><button type="button" id="closeShortcuts">Close</button></dialog><script>document.getElementById("closeShortcuts").onclick=()=>document.getElementById("shortcutsDialog").close()</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#020608">
+<meta name="description" content="OrahAI — your local intelligence. Private AI chat running on your own device.">
+<meta name="color-scheme" content="dark light">
+<link rel="apple-touch-icon" href="/icon-192.png?v=brandnew20261229">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OrahAI — Local intelligence</title>
+<link rel="stylesheet" href="/account.css?v=brandnew20261229">
+<link rel="stylesheet" href="/settings.css?v=brandnew20261229">
+<link rel="icon" type="image/png" href="/icon-192.png?v=brandnew20261229">
+</head>
+<body class="brandnew">
+<div class="ambient" aria-hidden="true">
+<span class="ambient__orb ambient__orb--one">
+</span>
+<span class="ambient__orb ambient__orb--two">
+</span>
+<span class="ambient__grid">
+</span>
+</div>
+<button type="button" id="sidebarBackdrop" aria-label="Close menu" hidden>
+</button>
+<div class="appShell">
+<aside id="sidebar" class="rail" aria-label="Conversations">
+<div class="rail__brand">
+<span class="wordmark" aria-label="OrahAI">
+<img class="pantherMark" src="/panther.svg?v=brandnew20261229" alt="" aria-hidden="true">
+<span class="wordmark__name">Orah</span>
+<span class="wordmark__ai">AI</span>
+</span> <button type="button" id="closeSidebar" aria-label="Close menu">✕</button>
+</div>
+<button type="button" id="newChat" class="newChatButton">＋ New conversation</button>
+<nav class="rail__nav" aria-label="Workspace">
+<span class="rail__label">Workspace</span>
+<div class="rail__search">
+<label for="filter">Recent conversations</label>
+<input id="filter" type="search" placeholder="Search chats & messages" aria-label="Search chats and messages" autocomplete="off" enterkeyhint="search">
+<label for="folderFilter">Folder / tag</label>
+<select id="folderFilter" aria-label="Filter by folder or tag">
+<option value="">All folders & tags</option>
+</select>
+</div>
+<div id="chats" class="chatList" role="list" aria-label="Conversation list">
+</div>
+</nav>
+<div class="rail__tools">
+<button id="promptLibrary" type="button">✦ Prompt library</button>
+<button id="bookmarksOpen" type="button">★ Bookmarks</button>
+<button id="statusOpen" type="button">◉ Status & MCP</button>
+<button id="exportAll" type="button">⇩ Export all</button>
+<button id="importChats" type="button">⇪ Import</button>
+<input id="importFile" type="file" accept=".json,application/json" hidden>
+<button id="shortcutsOpen" type="button" aria-label="Keyboard shortcuts">⌨ Shortcuts</button>
+</div>
+<div class="rail__account">
+<button type="button" id="accountOpen">Account · <span id="accountLabel">Guest</span>
+</button>
+<a href="/admin">Administrator login</a>
+<button type="button" id="mcpSettings">⌘ MCP Connections</button>
+<button type="button" id="settings">⚙ Settings</button>
+<small>Private guest workspace</small>
+</div>
+<a href="/developer">Developer API</a>
+</aside>
+<main class="stage">
+<header class="commandBar">
+<button id="menu" type="button" aria-label="Toggle conversations" aria-expanded="false" aria-controls="sidebar">☰</button>
+<div class="wordmark wordmark--mobile">
+<span class="wordmark" aria-label="OrahAI">
+<img class="pantherMark" src="/panther.svg?v=brandnew20261229" alt="" aria-hidden="true">
+<span class="wordmark__name">Orah</span>
+<span class="wordmark__ai">AI</span>
+</span>
+</div>
+<button type="button" id="statusPill" class="statusPill" aria-label="Open status and MCP panel">● Checking…</button>
+<button type="button" id="shareChat" aria-label="Share conversation">↗ Share</button>
+<button id="topChatOptions" class="iconButton" aria-label="Conversation options">⋯</button>
+<button type="button" id="export" aria-label="Export conversation">⇩ Export</button>
+</header>
+<section id="chat" class="conversation" aria-label="Conversation">
+<div id="messages" class="messages" role="log" aria-label="Messages" aria-live="off">
+</div>
+<div id="welcome" class="welcome">
+<div class="heroCard">
+<img class="pantherHero" src="/panther.svg?v=brandnew20261229" alt="OrahAI panther">
+<p class="eyebrow">Your local intelligence</p>
+<h1>What shall we explore?</h1>
+<p class="heroSub">Think, build, audit and discover with your own private AI.</p>
+<div class="heroCard__chips" aria-label="Capabilities">
+<span>All-format files</span>
+<span>Parallel replies</span>
+<span>Owner MCP</span>
+<span>Local fallback</span>
+</div>
+</div>
+<div class="ideas">
+<button type="button" data-prompt="Explain a complex topic simply">
+<strong>✦ Learn</strong>
+<small>Understand something new</small>
+</button>
+<button type="button" data-prompt="Write a Python function to sort a list">
+<strong>⌘ Code</strong>
+<small>Build and debug</small>
+</button>
+<button type="button" data-prompt="Brainstorm an original project">
+<strong>◇ Create</strong>
+<small>Explore new ideas</small>
+</button>
+<button type="button" data-prompt="Compare two ways to solve a problem">
+<strong>◉ Reason</strong>
+<small>Think through a problem</small>
+</button>
+</div>
+</div>
+<button id="scrollBottom" type="button" aria-label="Scroll to latest message" hidden>↓ Latest</button>
+</section>
+<footer class="dock">
+<div id="onboarding" class="onboarding" hidden>
+<span>🐆 Panther tips: type <strong>/</strong> for commands · ✦ prompt library · attach any file · ★ bookmark replies</span>
+<button type="button" id="onboardingClose" aria-label="Dismiss tips">Got it</button>
+</div>
+<p id="status" class="statusLine" role="status">
+</p>
+<div id="slashMenu" class="slashMenu" role="listbox" aria-label="Slash commands" hidden>
+</div>
+<form id="send" class="composerForm">
+<div class="composer">
+<div id="attachment" class="attachmentTray" hidden>
+</div>
+<label for="message" class="sr">Message</label>
+<textarea enterkeyhint="send" id="message" placeholder="Ask OrahAI anything… (Enter to send, Shift+Enter for new line)" rows="2" maxlength="12000" aria-describedby="charCount">
+</textarea>
+<span id="charCount" class="charCount" aria-live="off">
+</span>
+<div class="controls">
+<div class="tools">
+<button id="attach" type="button" aria-label="Attach any file" title="Attach any file — Excel, Word, PDF, images, video, audio, zip…">📎</button>
+<input id="file" type="file" multiple hidden>
+<button id="promptBtn" type="button" class="toolBtn" aria-label="Open prompt library">✦ Prompts</button>
+<button id="webToggle" type="button" class="toolBtn" aria-pressed="false" aria-label="Toggle web search">🌐 Web</button>
+<button id="imageGen" type="button" class="toolBtn" disabled title="Image generation is not configured on this OrahAI yet" aria-label="Image generation not configured">🎨 Image</button>
+<label class="sr" for="mode">Mode</label>
+<select id="mode">
+<option value="auto">Orah Nexus</option>
+<option value="fast">Orah Pulse</option>
+<option value="reason">Orah Cortex</option>
+<option value="multi">Orah Synapse</option>
+<option value="code">Orah Forge</option>
+</select>
+<label class="continuous iconToggle" title="Continuous generation">
+<input id="continuous" type="checkbox" aria-label="Continuous generation">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M20 7v5h-5M4 17v-5h5"/>
+<path d="M6 7a7 7 0 0 1 12-1l2 6M18 17a7 7 0 0 1-12 1l-2-6"/>
+</svg>
+</label>
+<button id="voice" type="button" class="composerIcon" aria-label="Voice input" title="Voice input" hidden>
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<rect x="9" y="3" width="6" height="12" rx="3"/>
+<path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/>
+</svg>
+</button>
+</div>
+<button id="stop" aria-label="Stop generation" title="Stop generation" type="button" hidden>■ Stop</button>
+<button class="primary sendButton" type="submit" aria-label="Send message">↑</button>
+</div>
+</div>
+</form>
+<p id="webSearchIndicator" class="fine" role="status">Web search: off by default — only an explicit “Search on web:” request uses public web sources.</p>
+<p class="fine">Local AI · No account required · No hourly message quota · AI may make mistakes</p>
+</footer>
+</main>
+</div>
+<dialog id="settingsDialog" class="settingsSheet" aria-labelledby="settingsTitle">
+<div class="sheetHead">
+<button type="button" id="closeSettings" aria-label="Close settings">×</button>
+<div>
+<p class="sheetKicker">OrahAI</p>
+<h2 id="settingsTitle">Settings</h2>
+</div>
+</div>
+<div class="settingsSearch">
+<span aria-hidden="true">⌕</span>
+<input id="settingsSearch" type="search" placeholder="Search settings" aria-label="Search settings">
+</div>
+<div class="settingsLayout">
+<nav class="settingsNav" aria-label="Settings categories">
+<button type="button" data-settings-tab="appearance" aria-selected="true">Appearance</button>
+<button type="button" data-settings-tab="ai" aria-selected="false">OrahAI</button>
+<button type="button" data-settings-tab="voice" aria-selected="false">Voice</button>
+<button type="button" data-settings-tab="data" aria-selected="false">Data</button>
+<button type="button" data-settings-tab="support" aria-selected="false">Support</button>
+</nav>
+<div class="settingsPanels">
+<section class="setting-group" data-settings-panel="appearance">
+<h3>App</h3>
+<div class="setting-card">
+<details class="setting-row">
+<summary>
+<span class="si">◐</span>
+<span>Appearance</span>
+<span class="chev">›</span>
+</summary>
+<div class="setting-body">
+<label>Appearance <select id="theme">
+<option value="dark">AMOLED</option>
+<option value="light">Light</option>
+</select>
+</label>
+<label>Panther accent <select id="accentPicker">
+<option value="cyan">Cyan panther</option>
+<option value="violet">Violet</option>
+<option value="emerald">Emerald</option>
+<option value="amber">Amber</option>
+</select>
+</label>
+<label>Font size (all text equal) <select id="chatFontSize">
+<option value="13">Extra small (13 px)</option>
+<option value="14">Small (14 px)</option>
+<option value="15" selected>Compact (15 px)</option>
+<option value="16">Medium (16 px)</option>
+<option value="18">Large (18 px)</option>
+<option value="20">Extra large (20 px)</option>
+</select>
+</label>
+<label>Chat readability preset <select id="readabilityPreset">
+<option value="1.50,12">Line spacing 1.50 · padding 12px</option>
+<option value="1.60,12">Line spacing 1.60 · padding 12px</option>
+<option value="1.60,18">Line spacing 1.60 · padding 18px</option>
+<option value="1.65,12">Line spacing 1.65 · padding 12px</option>
+<option value="1.70,12">Line spacing 1.70 · padding 12px</option>
+<option value="1.70,20">Line spacing 1.70 · padding 20px</option>
+<option value="1.75,12">Line spacing 1.75 · padding 12px</option>
+<option value="1.75,14">Line spacing 1.75 · padding 14px</option>
+<option value="1.80,12">Line spacing 1.80 · padding 12px</option>
+<option value="1.80,15">Line spacing 1.80 · padding 15px</option>
+<option value="1.80,16">Line spacing 1.80 · padding 16px</option>
+<option value="1.80,20">Line spacing 1.80 · padding 20px</option>
+<option value="1.90,12">Line spacing 1.90 · padding 12px</option>
+<option value="1.90,20">Line spacing 1.90 · padding 20px</option>
+</select>
+</label>
+</div>
+</details>
+<details class="setting-row">
+<summary>
+<span class="si">◎</span>
+<span>App installation</span>
+<span class="chev">›</span>
+</summary>
+<div class="setting-body">Install OrahAI using your browser’s Add to Home Screen option.</div>
+</details>
+<details class="setting-row">
+<summary>
+<span class="si">♧</span>
+<span>Notifications</span>
+<span class="chev">›</span>
+</summary>
+<div class="setting-body">Browser push notifications are not configured.</div>
+</details>
+</div>
+</section>
+<section class="setting-group" data-settings-panel="ai" hidden>
+<h3>OrahAI</h3>
+<div class="setting-card">
+<details class="setting-row">
+<summary>
+<span class="si">⚙</span>
+<span>Customize OrahAI</span>
+<span class="chev">›</span>
+</summary>
+<div class="setting-body">Choose a model from the chat model selector.</div>
+</details>
+<button class="setting-row setting-link" data-setting-action="mcpSettings">
+<span class="si">⌘</span>
+<span>Connectors & MCP</span>
+<span class="chev">›</span>
+</button>
+<button class="setting-row setting-link" data-setting-action="developer">
+<span class="si">⌗</span>
+<span>Developer API</span>
+<span class="chev">›</span>
+</button>
+<button class="setting-row setting-link" data-setting-action="accountOpen">
+<span class="si">◉</span>
+<span>Account & wallet</span>
+<span class="chev">›</span>
+</button>
+</div>
+</section>
+<section class="setting-group" data-settings-panel="voice" hidden>
+<h3>Voice</h3>
+<div class="setting-card">
+<details class="setting-row">
+<summary>
+<span class="si">♬</span>
+<span>Voice & dictation</span>
+<span class="chev">›</span>
+</summary>
+<div class="setting-body">Use the microphone and speaker controls in chat. Voice availability depends on your browser and local engines.</div>
+</details>
+</div>
+</section>
+<section class="setting-group" data-settings-panel="data" hidden>
+<h3>Data & Information</h3>
+<div class="setting-card">
+<details class="setting-row">
+<summary>
+<span class="si">▤</span>
+<span>Data controls</span>
+<span class="chev">›</span>
+</summary>
+<div class="setting-body">
+<label>
+<input id="remember" type="checkbox"> Save chats in this browser (opt-in)</label>
+<p id="rememberNote">Off by default for new users: chats, images and background-generation data are not saved. If you opt in, chat text is saved in this browser; images and background data are still not saved. Turning saving off deletes the saved browser copy. Signing out also clears local chats and sensitive browser data.</p>
+<label>
+<input id="webSearch" type="checkbox"> Allow web search for factual prompts</label>
+<p>Off by default. When on, a factual prompt may send a search query to public web sources (shown in the status line and under the composer). When off, prompts are not sent to web search; an explicit “Search on web:” request is blocked until you turn this on. Earlier messages are never silently reused as a search query.</p>
+</div>
+</details>
+<details class="setting-row">
+<summary>
+<span class="si">▱</span>
+<span>Storage</span>
+<span class="chev">›</span>
+</summary>
+<div class="setting-body">
+<p id="settingsStorage">
+</p>
+<button id="clear">Clear saved chats</button>
+</div>
+</details>
+<button class="setting-row setting-link" data-setting-action="export">
+<span class="si">⇩</span>
+<span>Export conversation</span>
+<span class="chev">›</span>
+</button>
+</div>
+</section>
+<section class="setting-group" data-settings-panel="support" hidden>
+<h3>Support</h3>
+<div class="setting-card">
+<details class="setting-row">
+<summary>
+<span class="si">ⓘ</span>
+<span>About OrahAI</span>
+<span class="chev">›</span>
+</summary>
+<div class="setting-body">Local AI · OrahAI Nexus</div>
+</details>
+<details class="setting-row">
+<summary>
+<span class="si">⚑</span>
+<span>Report a problem</span>
+<span class="chev">›</span>
+</summary>
+<div class="setting-body">Describe the problem and include the error message when contacting your administrator.</div>
+</details>
+</div>
+</section>
+<section class="setting-group" data-settings-panel="support" hidden>
+<h3>
+</h3>
+<div class="setting-card">
+<button class="setting-row setting-link" data-setting-action="accountLogout">
+<span class="si">⇥</span>
+<span>Sign out</span>
+<span class="chev">›</span>
+</button>
+</div>
+</section>
+</div>
+</div>
+</dialog>
+<dialog id="imageViewer" class="imageViewer">
+<button id="closeImage" type="button">Close ✕</button>
+<img id="fullImage" alt="Full image">
+</dialog>
+<dialog id="mcpDialog" class="mcpSheet" aria-labelledby="mcpHeading">
+<header class="sheetHead">
+<div>
+<span class="sheetKicker">ORAH AI / INTEGRATIONS</span>
+<h2 id="mcpHeading">MCP Connections</h2>
+<p>Connect and inspect your tools.</p>
+</div>
+<button type="button" id="closeMcp" aria-label="Close connections" title="Close">✕</button>
+</header>
+<section class="mc-panel">
+<div class="sheetKicker">BUILT-IN SERVER</div>
+<strong>OrahAI</strong>
+<p id="defaultMcp" role="status">Checking built-in connection…</p>
+<p class="muted">Public read-only tools</p>
+</section>
+<section class="mc-panel">
+<div class="sheetKicker">SERVER CONFIGURATION</div>
+<label>Connection<select id="mcpPreset">
+<option value="termux">Termux · built-in</option>
+<option value="custom">+ Add custom MCP server</option>
+</select>
+</label>
+<label id="mcpNameLabel">Connection name<input id="mcpName" maxlength="80" placeholder="GitHub, Cloudflare, etc.">
+</label>
+<label id="mcpUrlLabel">Server URL<input id="mcpUrl" type="url" value="https://mcp.orahdex.site/mcp" placeholder="https://server.example/mcp">
+</label>
+<label for="mcpTransport">Transport</label>
+<select id="mcpTransport">
+<option value="http">Streamable HTTP</option>
+</select>
+<fieldset class="mcpAuth">
+<legend>Authentication</legend>
+<label>
+<input type="radio" name="mcpAuth" value="none"> Public / no authentication</label>
+<label>
+<input type="radio" name="mcpAuth" value="bearer" checked> Private / bearer token</label>
+<label>
+<input type="radio" name="mcpAuth" value="oauth" disabled> OAuth · unavailable</label>
+</fieldset>
+<label id="mcpTokenLabel">Bearer token · remember trusted device<input id="mcpToken" type="password" autocomplete="off" spellcheck="false">
+</label>
+<p id="mcpAuthNote" class="muted" role="status">
+</p>
+<div class="mc-actions">
+<button type="button" id="mcpConnect">Connect &amp; discover</button>
+<button type="button" id="mcpTest">Test connection</button>
+<button type="button" id="mcpDisconnect">Disconnect</button>
+<button id="mcpRemove" type="button">Remove saved server</button>
+</div>
+</section>
+<section class="mc-panel">
+<div class="sheetKicker">CONNECTION STATUS</div>
+<p id="mcpStatus" role="status" aria-live="polite">Not tested</p>
+<details open>
+<summary>Discovered tools</summary>
+<div id="mcpTools">
+</div>
+</details>
+</section>
+<p class="mc-foot">Public availability does not grant administrator access.</p>
+</dialog>
+<dialog id="chatMenuDialog" class="menuSheet" aria-labelledby="chatMenuTitle">
+<h3 id="chatMenuTitle">
+</h3>
+<button type="button" id="chatNew">＋ New chat</button>
+<button type="button" id="chatShare">↗ Share</button>
+<button type="button" id="chatPin">Pin chat</button>
+<button type="button" id="chatProject">Add to project / folder</button>
+<button type="button" id="chatTags">Tags</button>
+<button type="button" id="chatFiles">Uploaded files</button>
+<button type="button" id="chatFind">Find in chat</button>
+<button type="button" id="chatArchive">Archive</button>
+<button type="button" id="chatRename">Rename</button>
+<button type="button" id="chatExport">Export Markdown</button>
+<button type="button" id="chatExportJson">Export JSON</button>
+<div id="chatRenameRow" hidden>
+<label for="chatRenameInput">Rename chat</label>
+<input id="chatRenameInput" maxlength="120" autocomplete="off">
+<button id="chatRenameSave" type="button">Save name</button>
+</div>
+<button type="button" id="chatDelete">Delete conversation</button>
+<button type="button" id="chatMenuCancel">Cancel</button>
+</dialog>
+<dialog id="accountDialog" class="accountSheet" aria-labelledby="authTitle">
+<div class="auth-brand">
+<span class="wordmark">
+<img class="pantherMark" src="/panther.svg?v=brandnew20261229" alt="" aria-hidden="true">
+<span class="wordmark__name">Orah</span>
+<span class="wordmark__ai">AI</span>
+</span>
+</div>
+<h2 id="authTitle">Welcome to OrahAI</h2>
+<p class="auth-sub">Sign in or create your private workspace.</p>
+<label>Email<input id="authEmail" type="email" autocomplete="email">
+</label>
+<label>Password<input id="authPassword" type="password" autocomplete="current-password" spellcheck="false" autocapitalize="off">
+</label>
+<button type="button" id="accountLogin">Sign in</button>
+<button type="button" id="accountSignup">Sign up</button>
+<div class="auth-divider">
+<span>or continue with a wallet</span>
+</div>
+<button type="button" id="mobileConnect">Connect mobile wallet</button>
+<div id="walletHandoff" hidden>
+<p>Binding code — enter this exact code in your wallet browser. Never share it with anyone else:</p>
+<p id="handoffBindingCode" class="bindingCode" aria-label="Binding code">
+</p>
+<p id="handoffExpiry" role="status">
+</p>
+<a id="metaHandoff">Open MetaMask to approve</a>
+<button id="copyHandoff">Copy connection link for Rabby</button>
+<label>For Rabby or other wallet browsers, copy this connection link<input id="handoffUrl" readonly>
+</label>
+</div>
+<div id="handoffApprove" hidden>
+<label>Binding code from your original browser<input id="handoffCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" spellcheck="false" placeholder="6-digit code">
+</label>
+<p id="handoffAddress" role="status">
+</p>
+<label>
+<input id="handoffConfirmAddress" type="checkbox"> I confirm the wallet address shown is mine and the binding code matches my original browser</label>
+<p id="handoffApproveExpiry" role="status">
+</p>
+</div>
+<button type="button" id="walletLogin">Connect browser wallet</button>
+<button type="button" id="accountLogout" hidden>Sign out</button>
+<p id="authStatus">
+</p>
+<button type="button" id="accountClose" aria-label="Close account dialog">×</button>
+</dialog>
+<dialog id="promptDialog" class="sheet" aria-labelledby="promptTitle">
+<h2 id="promptTitle">✦ Prompt library</h2>
+<p class="muted">Tap a template — it fills the composer, nothing sends until you press send.</p>
+<div id="promptGrid" class="promptGrid">
+</div>
+<button type="button" id="promptClose">Close</button>
+</dialog>
+<dialog id="bookmarksDialog" class="sheet" aria-labelledby="bookmarksTitle">
+<h2 id="bookmarksTitle">★ Bookmarked messages</h2>
+<div id="bookmarkList">
+</div>
+<button type="button" id="bookmarksClose">Close</button>
+</dialog>
+<dialog id="statusDialog" class="sheet" aria-labelledby="statusTitle">
+<h2 id="statusTitle">◉ OrahAI status & MCP</h2>
+<div id="statusGrid" class="statusGrid" role="status">
+</div>
+<h3>Owner MCP tools</h3>
+<div id="ownerMcp">
+<p class="muted">Checking access…</p>
+</div>
+<button type="button" id="statusRefresh">Refresh</button> <button type="button" id="statusClose">Close</button>
+</dialog>
+<dialog id="shortcutsDialog" class="sheet" aria-labelledby="shortcutsTitle">
+<h2 id="shortcutsTitle">Keyboard shortcuts</h2>
+<ul class="shortcutList">
+<li>
+<kbd>Enter</kbd> Send message</li>
+<li>
+<kbd>Shift</kbd>+<kbd>Enter</kbd> New line</li>
+<li>
+<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> Search chats</li>
+<li>
+<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>O</kbd> New chat</li>
+<li>
+<kbd>Esc</kbd> Stop generation / close menu</li>
+<li>
+<kbd>?</kbd> This help</li>
+</ul>
+<button type="button" id="closeShortcuts">Close</button>
+</dialog>
+<script src="/account.js?v=brandnew20261229">
+</script>
+<script src="/auth.js?v=brandnew20261229">
+</script>
+<script src="/connect.js?v=brandnew20261229">
+</script>
+<script src="/settings.js?v=brandnew20261229">
+</script>
+</body>
+</html>
