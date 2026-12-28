@@ -198,7 +198,7 @@ async function addFiles(list){
    }
    const d=await uploadOne(f,entry);
    Object.assign(entry,d,{uploading:false});
-   status(d.status==='extracted'?('Attached: '+d.name+' — AI can read it'):('Attached: '+d.name+' ('+d.status+')'));
+   status(d.status==='extracted'?('Attached: '+d.name+' — '+(d.note||'AI can read it')):('Attached: '+d.name+' ('+d.status+(d.note?': '+d.note:'')+')'));
   }catch(e){
    entry.status='failed';entry.note=e.message;entry.uploading=false;status(e.message);
   }
@@ -289,7 +289,7 @@ async function recoverBackground(){
  finally{const stopped=controller.signal.aborted;m.interrupted=!finished;delete m.backgroundKey;delete m.backgroundBase;save();controller=null;b.disabled=false;$('stop').hidden=true;render();status(chatDeletedWhileProcessing?'Chat deleted':stopped?'Stopped by you':finished?'Ready':'Response interrupted — use Retry');chatDeletedWhileProcessing=false}
 }
 recoverBackground();
-if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v4'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v4','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=4').then(r=>r.update()).catch(()=>{})}
+if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v5'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v5','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=5').then(r=>r.update()).catch(()=>{})}
 let mcpSession='',mcpProtocol='2025-03-26',mcpCounter=0;
 async function rpc(url,method,params={},token='',session=''){
  const sameOrigin=url.startsWith('/');let headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'};if(sameOrigin)headers['X-Orah-Request']='1';if(token)headers.Authorization='Bearer '+token;if(session)headers['Mcp-Session-Id']=session;if(method!=='initialize')headers['MCP-Protocol-Version']=mcpProtocol;
