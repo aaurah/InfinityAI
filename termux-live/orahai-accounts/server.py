@@ -672,8 +672,12 @@ class H(http.server.BaseHTTPRequestHandler):
    return self.err(400,'Model not available')
   try:
    with open(LOCK,'a') as f:
-    try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    except BlockingIOError:return self.err(429,'AI busy; try later')
+    _lock_deadline=time.monotonic()+20
+    while True:
+     try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB);break
+     except BlockingIOError:
+      if time.monotonic()>=_lock_deadline:return self.err(429,'AI busy; try later')
+      time.sleep(0.25)
     old=d.get('history',[])
     if not isinstance(old,list) or len(old)>8 or any(not isinstance(x,dict) or x.get('role') not in ('user','assistant') or not isinstance(x.get('content'),str) or len(x['content'])>12000 for x in old):return self.err(400,'Invalid conversation')
     # Deterministic action routing: never simulate shell execution in public chat.

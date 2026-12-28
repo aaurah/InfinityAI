@@ -100,9 +100,17 @@ def open_chat(request,remote,selected,prompt,limit,stream,lock_path):
         raise RouteError('OrahAI unavailable; fallback paused to protect OrahDEX memory')
     if sum(len(m.get('content','')) for m in prompt)>5000:
         raise RouteError('Fallback supports short text chats only; reconnect OrahAI for longer requests',400)
-    with open(lock_path,'a') as guard:
-        try: fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except BlockingIOError: raise RouteError('Fallback busy; retry shortly',429)
+    # Two fallback slots so two users can stream together even when the
+    # primary engine is down; a third waits via the caller's 429 retry.
+    guard=None
+    for suffix in ('','.2'):
+        candidate=open(str(lock_path)+suffix,'a')
+        try:
+            fcntl.flock(candidate,fcntl.LOCK_EX|fcntl.LOCK_NB);guard=candidate;break
+        except BlockingIOError:
+            candidate.close()
+    if guard is None: raise RouteError('Fallback busy; retry shortly',429)
+    with guard:
         try:
             if not memory_ok(): raise RouteError('Fallback paused to protect OrahDEX memory')
             params={'model':FALLBACK,'messages':prompt,'stream':stream,'keep_alive':0,'options':{'num_ctx':1024,'num_predict':min(limit,160),'num_thread':2,'temperature':0.3}}

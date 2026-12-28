@@ -7,7 +7,7 @@ except Exception:
 jobs={};lock=threading.Lock();_seq=[0]
 JOB_TTL=900  # a running job older than this is wedged; expire it (audit H5)
 QUEUE_TTL=1800  # a queued job waiting longer than this expires
-MAX_RUNNING=2  # concurrent generations (phone inference)
+MAX_RUNNING=3  # concurrent generations: 2 users stream together + owner slot
 MAX_QUEUED=20  # fair FIFO queue beyond that: multi-user waits, never 404/429
 MAX_PER_OWNER=4  # queued+running per owner: one user cannot flood the queue
 MAX_JOBS=100

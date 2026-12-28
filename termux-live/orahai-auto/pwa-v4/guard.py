@@ -13,8 +13,9 @@ out, but owner endpoints are then only as strong as loopback):
   ORAHAI_ALLOWED_MODELS        comma-separated model allowlist. Unset =
                                only models the provider actually reports
                                (plus the auto router) may be selected.
-  ORAHAI_MAX_INFERENCE         concurrent inference slots, 1..8 (default 2;
-                               one slot is reserved for the owner when >=2).
+  ORAHAI_MAX_INFERENCE         concurrent inference slots, 1..8 (default 3:
+                               two non-owner users stream in parallel and
+                               one slot is reserved for the owner).
   ORAHAI_STREAM_DEADLINE_S     max seconds for one streamed answer (300).
 
 If a token is configured but invalid (too short, token file missing or
@@ -215,7 +216,7 @@ class InferenceGate:
     """
 
     def __init__(self, total=None):
-        self.total = total if total is not None else env_int('ORAHAI_MAX_INFERENCE', 2, 1, 8)
+        self.total = total if total is not None else env_int('ORAHAI_MAX_INFERENCE', 3, 1, 8)
         self._active = 0
         self._cond = threading.Condition()
 
