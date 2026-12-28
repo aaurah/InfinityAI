@@ -1,6 +1,23 @@
 const remoteAccess=location.hostname==='ai.orahdex.site';
 'use strict';
 const $=id=>document.getElementById(id), AUTO='orahai-auto:latest';
+// Owner endpoints require X-Orah-Internal-Token when the operator has
+// configured one (audit H1). The token is kept only in sessionStorage
+// (cleared when the tab closes), never in localStorage.
+(()=>{const orig=window.fetch.bind(window);let prompted=false;
+window.fetch=async(input,init={})=>{const url=typeof input==='string'?input:input.url;
+ const sameOrigin=url.startsWith('/')||url.startsWith(location.origin);
+ const send=tok=>{const headers=new Headers(init.headers||(typeof input!=='string'?input.headers:undefined));
+  if(tok&&sameOrigin)headers.set('X-Orah-Internal-Token',tok);
+  return orig(input,{...init,headers})};
+ let tok='';try{tok=sessionStorage.getItem('orahai-internal-token')||''}catch{}
+ let r=await send(tok);
+ const ownerPath=/^\/(api\/(conversations|history|system-status|workers|selfdev|github-auth|connectors|mcp)|dev-preview)/.test(new URL(url,location.origin).pathname);
+ if(r.status===401&&sameOrigin&&!remoteAccess&&ownerPath&&!prompted){prompted=true;
+  const entered=prompt('Owner internal token required (ORAHAI_INTERNAL_TOKEN). Paste it to unlock owner features for this tab session:');
+  if(entered&&entered.trim()){try{sessionStorage.setItem('orahai-internal-token',entered.trim())}catch{}
+   r=await send(entered.trim())}}
+ return r}})();
 let session=(!remoteAccess&&localStorage.getItem('orahai-v4-session'))||crypto.randomUUID(), history=[], controller=null, recorder=null, stream=null, lastAnswer='', installEvent=null;
 const save=()=>{if(remoteAccess)return;localStorage.setItem('orahai-v4-session',session);try{localStorage.setItem('orahai-v4-'+session,JSON.stringify(history.map(({role,content})=>({role,content}))))}catch{}};
 try{if(!remoteAccess)history=JSON.parse(localStorage.getItem('orahai-v4-'+session)||'[]')}catch{}

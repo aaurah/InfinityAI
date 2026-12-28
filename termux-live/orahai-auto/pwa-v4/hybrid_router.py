@@ -21,7 +21,9 @@ def memory_ok():
 
 def read_json(request,url,timeout):
     with request(url,timeout=timeout) as response:
-        return json.load(response)
+        raw=response.read(2097153)
+        if len(raw)>2097152:raise ValueError('Upstream response too large')
+        return json.loads(raw)
 
 def discover(request,remote,force=False):
     global _cache

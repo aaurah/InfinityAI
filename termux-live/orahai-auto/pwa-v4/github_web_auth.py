@@ -14,8 +14,10 @@ def request(url,form=None,token=None,payload=None):
  if form is not None:data=urllib.parse.urlencode(form).encode();headers['Content-Type']='application/x-www-form-urlencoded'
  if payload is not None:data=json.dumps(payload).encode();headers['Content-Type']='application/json'
  try:
-  with urllib.request.build_opener(NoRedirect()).open(urllib.request.Request(url,data=data,headers=headers),timeout=20) as r:
-   return json.loads(r.read(4000000))
+  with urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect()).open(urllib.request.Request(url,data=data,headers=headers),timeout=20) as r:
+   raw=r.read(4000001)
+   if len(raw)>4000000:raise AuthError('GitHub response too large')
+   return json.loads(raw)
  except urllib.error.HTTPError as e:raise AuthError('GitHub returned HTTP '+str(e.code)) from None
  except Exception:raise AuthError('GitHub network or response unavailable') from None
 def status():
@@ -107,19 +109,21 @@ def repos():
      writable=(session['mode']=='write' and perms.get('issues')=='write' and r.get('has_issues') is True and not r.get('archived') and not name.split('/')[1].lower().startswith('orahdex'))
      rows.append({'name':name,'url':'https://github.com/'+name,'private':bool(r.get('private')),'issue_write':writable,'permissions':{k:v for k,v in perms.items() if k in ('metadata','contents','issues','pull_requests')}})
   return {'repositories':rows,'account':session['account'],'bounded_listing':True}
-def prepare(repo,title,body):
+def prepare(repo,title,body,principal='unknown'):
  global approval
  with LOCK:
   if not status()['connected'] or session['mode']!='write':raise AuthError('Write mode not authorized')
   if not isinstance(title,str) or not title.strip() or len(title)>200 or not isinstance(body,str) or len(body)>10000:raise AuthError('Invalid issue title or body')
   if not any(x['name']==repo and x['issue_write'] for x in repos()['repositories']):raise AuthError('Repository not approved for issue writes, or protected')
-  approval={'id':secrets.token_urlsafe(24),'repo':repo,'title':title,'body':body,'expires':time.monotonic()+120}
+  approval={'id':secrets.token_urlsafe(24),'repo':repo,'title':title,'body':body,'expires':time.monotonic()+120,'principal':str(principal)}
   return {k:approval[k] for k in ('id','repo','title','body')}
-def commit(ident,confirm):
+def commit(ident,confirm,principal='unknown'):
  global approval
  with LOCK:
   if not status()['connected'] or session['mode']!='write':raise AuthError('Write mode not authorized')
   if confirm is not True or not approval or not isinstance(ident,str) or not secrets.compare_digest(approval['id'],ident) or approval['expires']<time.monotonic():raise AuthError('Valid explicit approval required')
+  # M11: the approval is bound to the principal that prepared it.
+  if not secrets.compare_digest(str(approval.get('principal','unknown')),str(principal)):raise AuthError('Approval was prepared by a different principal')
   a=approval;approval=None
   if not any(x['name']==a['repo'] and x['issue_write'] for x in repos()['repositories']):raise AuthError('Write permission no longer available')
   r=request('https://api.github.com/repos/'+a['repo']+'/issues',token=session['token'],payload={'title':a['title'],'body':a['body']})

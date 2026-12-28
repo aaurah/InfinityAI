@@ -10,18 +10,43 @@ DB=ROOT/'accounts.db'
 LOCK=Path.home()/'orahai-auto/pwa-v4/inference.lock'
 sys.path.insert(0,str(LOCK.parent))
 import multi_thinking, load_manager, web_intel
+import security
 try:
  import principal
 except Exception:
  principal=None  # fail closed: engine treats unsigned calls as guest
 VISION={'bakllava:latest','llava-phi3:latest','llava:7b','granite3.2-vision:2b','moondream:latest','gemma3:4b'}
 EMBED={'qwen3-embedding:0.6b','nomic-embed-text:latest'}
+DEVICE_TTL=7*86400  # trusted-device lifetime (was 30 days, audit H4)
+SESSION_IDLE=86400  # idle timeout; absolute expiry stays 7 days (M4)
+SESSION_ROTATE=86400
+MAX_DEVICES=10
+_caches={}  # name -> (expires_at, value); models/health/revalidation
+_cache_lock=threading.Lock()
+def cache_get(name):
+ with _cache_lock:
+  item=_caches.get(name)
+  return item[1] if item and item[0]>time.time() else None
+def cache_set(name,value,ttl):
+ with _cache_lock:_caches[name]=(time.time()+ttl,value)
+ return value
+_devices_migrated=False
 def device_db():
+ global _devices_migrated
  path=ROOT/'trusted-devices.sqlite'
  fd=os.open(path,os.O_CREAT|os.O_RDWR,0o600);os.close(fd);os.chmod(path,0o600)
  d=sqlite3.connect(path)
  d.execute('CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, bearer TEXT NOT NULL, expires INTEGER NOT NULL)')
- d.execute('DELETE FROM devices WHERE expires<=?',(int(time.time()),))
+ now=int(time.time())
+ d.execute('DELETE FROM devices WHERE expires<=?',(now,))
+ if not _devices_migrated:
+  _devices_migrated=True
+  # Migration-safe H4 fix: encrypt any legacy plaintext bearer in place
+  # and shorten legacy 30-day expiries to at most 7 days from now.
+  for row_id,bearer,expires in d.execute('SELECT id,bearer,expires FROM devices').fetchall():
+   new_bearer=bearer if security.is_encrypted(bearer) else security.encrypt_bearer(bearer)
+   d.execute('UPDATE devices SET bearer=?,expires=? WHERE id=?',
+             (new_bearer,min(expires,now+DEVICE_TTL),row_id))
  d.commit()
  return d
 def chat_principal(h):
@@ -32,7 +57,9 @@ def chat_principal(h):
  if h.session()[0]:return 'account'
  return 'guest'
 def local_get(path,data=None,timeout=10):
- with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438'+path,data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'}),timeout=timeout) as r:return json.load(r)
+ headers={'Content-Type':'application/json',**security.internal_headers()}
+ with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438'+path,data=None if data is None else json.dumps(data).encode(),headers=headers),timeout=timeout) as r:
+  return security.load_json_capped(r,1048576)
 def jpeg_ok(raw):
  if not raw.startswith(b'\xff\xd8'):return False
  i=2
@@ -55,11 +82,36 @@ def registry():return {x['name']:x for x in local_get('/api/tags')['models']}
 def active():return {x['name'] for x in local_get('/api/ps')['models']}
 def available():return int(next(x.split()[1] for x in open('/proc/meminfo') if x.startswith('MemAvailable:')))*1024
 def text_models():return [n for n in registry() if n!='orahai-auto:latest' and n not in VISION and n not in EMBED and 'embed' not in n.lower()]
+_db_chmod_done=False
 def db():
- c=sqlite3.connect(DB,timeout=10);c.execute('PRAGMA foreign_keys=ON');return c
+ global _db_chmod_done
+ c=sqlite3.connect(DB,timeout=10);c.execute('PRAGMA foreign_keys=ON')
+ if not _db_chmod_done:
+  _db_chmod_done=True
+  try:os.chmod(DB,0o600)
+  except OSError:pass
+ return c
+def _add_column(c,table,column,decl):
+ try:
+  c.execute(f'ALTER TABLE {table} ADD COLUMN {column} {decl}');return True
+ except sqlite3.OperationalError:
+  return False
 with db() as c:
- c.executescript('CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE NOT NULL,salt BLOB NOT NULL,digest BLOB NOT NULL,created INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users(id),expires INTEGER); CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,uid INTEGER REFERENCES users(id),role TEXT,body TEXT,created INTEGER); CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY,n INTEGER,until INTEGER);')
-with db() as c:c.execute('CREATE TABLE IF NOT EXISTS wallet_challenges(nonce TEXT PRIMARY KEY,address TEXT,message TEXT,expires INTEGER)')
+ c.executescript('CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE NOT NULL,salt BLOB NOT NULL,digest BLOB NOT NULL,created INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users(id),expires INTEGER); CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,uid INTEGER REFERENCES users(id),role TEXT,body TEXT,created INTEGER); CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY,n INTEGER,until INTEGER); CREATE TABLE IF NOT EXISTS wallet_challenges(nonce TEXT PRIMARY KEY,address TEXT,message TEXT,expires INTEGER); CREATE TABLE IF NOT EXISTS auth_failures(k TEXT PRIMARY KEY,n INTEGER,locked_until INTEGER,last INTEGER); CREATE TABLE IF NOT EXISTS email_tokens(hash TEXT PRIMARY KEY,uid INTEGER,purpose TEXT,expires INTEGER,used INTEGER DEFAULT 0);')
+ # Migrations (idempotent). Existing users are grandfathered verified=1
+ # only when the column is first added; new signups start unverified.
+ if _add_column(c,'users','verified','INTEGER DEFAULT 0'):
+  c.execute('UPDATE users SET verified=1')
+ for column,decl in (('created','INTEGER'),('last_seen','INTEGER'),('prev','TEXT'),('prev_until','INTEGER')):
+  _add_column(c,'sessions',column,decl)
+ c.execute('UPDATE sessions SET created=COALESCE(created,expires-604800),last_seen=COALESCE(last_seen,?)',(int(time.time()),))
+security.purge(db)
+try:device_db().close()  # migrate legacy plaintext bearers at startup (H4)
+except Exception:security.log_event('device_migration_failed')
+_last_purge=[time.time()]
+def maybe_purge():
+ if time.time()-_last_purge[0]>3600:
+  _last_purge[0]=time.time();security.purge(db)
 def digest(p,s):return hashlib.scrypt(p.encode(),salt=s,n=32768,r=8,p=1,maxmem=67108864)
 def tokenhash(t):return hashlib.sha256(t.encode()).hexdigest()
 def limit(k,maxn,seconds):
@@ -72,84 +124,180 @@ def limit(k,maxn,seconds):
   else:c.execute('INSERT OR REPLACE INTO limits VALUES(?,?,?)',(k,1,now+seconds))
  return True
 AUTH=threading.BoundedSemaphore(2)
+WALLET_SEM=threading.BoundedSemaphore(2)  # cap node verifier spawns (M18)
+CHAT_SEM=threading.BoundedSemaphore(6)  # bounded chat concurrency (H3)
+_auth_inflight={};_auth_inflight_lock=threading.Lock()
+import contextlib
+@contextlib.contextmanager
+def auth_slot(ip):
+ # scrypt fairness (M18): at most 1 in-flight hash per IP, short queue
+ # instead of instant 429, global cap of 2 hashes (~32MB each).
+ with _auth_inflight_lock:
+  if _auth_inflight.get(ip,0)>=1:
+   yield False;return
+  _auth_inflight[ip]=_auth_inflight.get(ip,0)+1
+ acquired=AUTH.acquire(timeout=2)
+ try:yield acquired
+ finally:
+  if acquired:AUTH.release()
+  with _auth_inflight_lock:
+   _auth_inflight[ip]-=1
+   if _auth_inflight[ip]<=0:_auth_inflight.pop(ip,None)
+def mcp_validate(token):
+ # Admin/install/device authorisation (M1): token must initialise the
+ # Termux MCP gateway AND satisfy any operator-configured scope/server
+ # expectation (security.mcp_initialize_ok). Residual: without gateway
+ # scope claims this remains initialize-only; see security.py docstring.
+ try:
+  conn=http.client.HTTPConnection('127.0.0.1',3000,timeout=10)
+  try:
+   conn.request('POST','/mcp',json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'OrahAI accounts','version':'1'}}}),{'Authorization':token,'Content-Type':'application/json','Accept':'application/json, text/event-stream'})
+   r=conn.getresponse();raw=security.read_capped(r,65536)
+   if r.status!=200:return False
+   # Gateway may answer JSON or SSE; extract the JSON-RPC result either way.
+   for line in raw.decode('utf-8','replace').splitlines():
+    line=line.strip()
+    if line.startswith('data:'):line=line[5:].strip()
+    if not line.startswith('{'):continue
+    try:obj=json.loads(line)
+    except ValueError:continue
+    if isinstance(obj,dict) and 'result' in obj:
+     return security.mcp_initialize_ok(obj['result'])
+   return False
+  finally:conn.close()
+ except Exception:
+  return False
+def device_revalidated(bearer):
+ # Growth/status revalidation with 60s cache (M5): revoking or rotating
+ # the Termux token cuts trusted-device access within a minute.
+ if not bearer:return False
+ key='reval:'+hashlib.sha256(bearer.encode()).hexdigest()
+ cached=cache_get(key)
+ if cached is not None:return cached
+ ok=mcp_validate(bearer)
+ return cache_set(key,ok,60 if ok else 10)
+def provider_status():
+ cached=cache_get('provider-status')
+ if cached is not None:return cached
+ return cache_set('provider-status',local_get('/api/provider-status'),15)
+def allowed_models():
+ # Model allowlist (M6): auto + models the gateway itself advertises.
+ try:
+  st=provider_status()
+  names=list(st.get('iphone_models') or [])
+  if st.get('android_ready'):names.append('android:qwen2.5:0.5b')
+  return {'auto',*names}
+ except Exception:
+  return {'auto'}
 class H(http.server.BaseHTTPRequestHandler):
  protocol_version='HTTP/1.0'
+ server_version='OrahAI';sys_version=''
+ timeout=30  # socket read/write timeout (slowloris, H3); chat raises it
+ _head_only=False
+ _pending_cookie=None
  def log_message(self,*a):pass
+ _chat_sem_held=False
+ def finish(self):
+  if self._chat_sem_held:
+   self._chat_sem_held=False;CHAT_SEM.release()
+  super().finish()
+ def client_ip(self):
+  return self.headers.get('CF-Connecting-IP','local')[:64]
+ def security_headers(self):
+  self.send_header('Cache-Control','private, no-store')
+  self.send_header('X-Content-Type-Options','nosniff')
+  self.send_header('Referrer-Policy','no-referrer')
+  self.send_header('X-Frame-Options','DENY')
+  self.send_header('Strict-Transport-Security','max-age=31536000; includeSubDomains')
+  self.send_header('Permissions-Policy','camera=(), microphone=(self), geolocation=(), payment=()')
+  self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+ def static(self,name,typ):
+  try:return self.response(200,(ROOT/name).read_bytes(),typ)
+  except FileNotFoundError:return self.err(404,'Not found')
  def response(self,status,body,typ='application/json',cookie=None):
   if isinstance(body,dict):body=json.dumps(body).encode()
-  self.send_response(status);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','private, no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+  self.send_response(status);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(body)));self.security_headers()
   if cookie:self.send_header('Set-Cookie',cookie)
-  self.end_headers();self.wfile.write(body)
+  elif self._pending_cookie:self.send_header('Set-Cookie',self._pending_cookie)
+  self._pending_cookie=None
+  self.end_headers()
+  if not self._head_only:self.wfile.write(body)
  def err(self,n,msg):self.response(n,{'error':msg})
  def session(self):
   try:
    c=SimpleCookie(self.headers.get('Cookie',''));t=c['__Host-orah_session'].value
    if not re.fullmatch('[A-Za-z0-9_-]{43}',t):return None,None
-   with db() as d:r=d.execute('SELECT uid FROM sessions WHERE token=? AND expires>?',(tokenhash(t),int(time.time()))).fetchone()
-   return (r[0],t) if r else (None,None)
+   now=int(time.time());th=tokenhash(t)
+   with db() as d:
+    r=d.execute('SELECT token,uid,expires,created,last_seen FROM sessions WHERE (token=? OR (prev=? AND prev_until>?)) AND expires>?',(th,th,now,now)).fetchone()
+    if not r:return None,None
+    stored_token,uid,expires,created,last_seen=r
+    if last_seen and now-last_seen>SESSION_IDLE:
+     d.execute('DELETE FROM sessions WHERE token=?',(stored_token,))
+     return None,None
+    if stored_token==th and created and now-created>SESSION_ROTATE:
+     # Rotate daily; old token stays valid 2 minutes for in-flight calls.
+     new_t=secrets.token_urlsafe(32)
+     d.execute('UPDATE sessions SET token=?,prev=?,prev_until=?,created=?,last_seen=? WHERE token=?',(tokenhash(new_t),th,now+120,now,now,th))
+     self._pending_cookie='__Host-orah_session='+new_t+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+str(max(0,expires-now))
+     return uid,new_t
+    if not last_seen or now-last_seen>300:
+     d.execute('UPDATE sessions SET last_seen=? WHERE token=?',(now,stored_token))
+   return uid,t
   except (KeyError,ValueError):return None,None
- def owner(self):
-  # Forward only owner-authenticated traffic; original gateway validates credentials.
-  return self.headers.get('Authorization','').lower().startswith('basic ')
- def proxy(self):
-  p=self.path
-  if p=='/owner':p='/'
-  conn=http.client.HTTPConnection('127.0.0.1',11438,timeout=180)
-  try:
-   headers={k:v for k,v in self.headers.items() if k.lower() not in ('host','connection','cookie','transfer-encoding','accept-encoding')}
-   headers['Host']=HOST
-   n=int(self.headers.get('Content-Length','0'))
-   if n<0 or n>12000000:return self.err(413,'Too large')
-   conn.request(self.command,p,body=self.rfile.read(n) if n else None,headers=headers)
-   r=conn.getresponse();self.send_response(r.status)
-   for k,v in r.getheaders():
-    if k.lower() not in ('connection','transfer-encoding','server','date','set-cookie'):self.send_header(k,v)
-   self.end_headers()
-   while True:
-    x=r.read1(16384)
-    if not x:break
-    self.wfile.write(x);self.wfile.flush()
-  finally:conn.close()
+ def do_HEAD(self):
+  self._head_only=True
+  try:self.do_GET()
+  finally:self._head_only=False
  def do_GET(self):
+  maybe_purge()
   if self.path=='/account/mcp-health':
+   if not limit('mcp-health:'+self.client_ip(),30,60):return self.err(429,'Too many requests')
+   cached=cache_get('mcp-health')
+   if cached is not None:return self.response(200,cached)
    try:
     payload=json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'OrahAI health','version':'1'}}}).encode()
     req=urllib.request.Request('https://mcp.orahdex.site/mcp',data=payload,headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream','User-Agent':'curl/8.0 OrahAI-health'})
     with urllib.request.urlopen(req,timeout=5) as r:
-     d=json.loads(r.read(16384));info=d.get('result',{}).get('serverInfo',{})
-     return self.response(200,{'ok':r.status==200 and bool(info),'http':r.status,'server':info.get('name','')})
-   except urllib.error.HTTPError as e:return self.response(200,{'ok':False,'http':e.code})
-   except Exception:return self.response(200,{'ok':False,'http':0})
+     d=security.load_json_capped(r,16384);info=d.get('result',{}).get('serverInfo',{})
+     result={'ok':r.status==200 and bool(info),'http':r.status}
+   except urllib.error.HTTPError as e:result={'ok':False,'http':e.code}
+   except Exception:result={'ok':False,'http':0}
+   return self.response(200,cache_set('mcp-health',result,30))
   p=self.path.split('?')[0]
   if p in ('/settings.css','/settings.js'):
-   return self.response(200,(ROOT/p[1:]).read_bytes(),'text/css' if p.endswith('.css') else 'text/javascript')
+   return self.static(p[1:],'text/css' if p.endswith('.css') else 'text/javascript')
   if p in ('/developer','/developer.js','/developer.css'):
    name,typ={'/developer':('developer.html','text/html; charset=utf-8'),'/developer.js':('developer.js','text/javascript'),'/developer.css':('developer.css','text/css')}[p]
-   return self.response(200,(ROOT/name).read_bytes(),typ)
+   return self.static(name,typ)
   if p in ('/account/api-keys','/v1/models'):
    import customer_api
    return customer_api.handle(self,p,globals())
   if p=='/owner':return self.err(404,'Not found')
   if p in ('/admin','/admin.js'):
    name,typ=('admin.html','text/html; charset=utf-8') if p=='/admin' else ('admin.js','text/javascript')
-   return self.response(200,(ROOT/name).read_bytes(),typ)
+   return self.static(name,typ)
   if p in ('/growth','/growth.js','/account/growth'):
-   with device_db() as d:
-    authorized=d.execute('SELECT 1 FROM devices WHERE id=? AND expires>?',(self.device_id(),int(time.time()))).fetchone()
-   if not authorized:return self.err(401,'Administrator login required')
+   if not security.cf_access_ok(self.headers):return self.err(401,'Administrator login required')
+   if not device_revalidated(self.device_bearer()):return self.err(401,'Administrator login required')
   if p=='/account/me':
    uid,t=self.session()
-   with db() as d:r=d.execute('SELECT email FROM users WHERE id=?',(uid,)).fetchone()
-   return self.response(200,{'signedIn':bool(r),'account':r[0] if r else None})
-  if p=='/connect.js':return self.response(200,(ROOT/'connect.js').read_bytes(),'text/javascript')
-  if p=='/auth.js':return self.response(200,(ROOT/'auth.js').read_bytes(),'text/javascript')
+   with db() as d:r=d.execute('SELECT email,verified FROM users WHERE id=?',(uid,)).fetchone()
+   return self.response(200,{'signedIn':bool(r),'account':r[0] if r else None,'verified':bool(r[1]) if r else False})
+  if p=='/account/sessions':
+   uid,t=self.session()
+   if not uid:return self.err(401,'Sign in required')
+   with db() as d:rows=d.execute('SELECT token,created,last_seen,expires FROM sessions WHERE uid=? AND expires>? ORDER BY last_seen DESC',(uid,int(time.time()))).fetchall()
+   return self.response(200,{'sessions':[{'id':r[0][:12],'created':r[1],'last_seen':r[2],'expires':r[3],'current':r[0]==tokenhash(t)} for r in rows]})
+  if p=='/connect.js':return self.static('connect.js','text/javascript')
+  if p=='/auth.js':return self.static('auth.js','text/javascript')
   if p=='/growth':
-   return self.response(200,(ROOT/'growth.html').read_bytes(),'text/html; charset=utf-8')
+   return self.static('growth.html','text/html; charset=utf-8')
   if p=='/growth.js':
-   return self.response(200,(ROOT/'growth.js').read_bytes(),'text/javascript')
+   return self.static('growth.js','text/javascript')
   if p=='/account/growth':
    try:
-    with urllib.request.urlopen('http://127.0.0.1:11442/status',timeout=3) as r:g=json.load(r)
+    with urllib.request.urlopen('http://127.0.0.1:11442/status',timeout=3) as r:g=security.load_json_capped(r,262144)
     learning_status=None
     try:
      import sys
@@ -158,19 +306,23 @@ class H(http.server.BaseHTTPRequestHandler):
      import learning
      learning_status=learning.stats()
     except Exception:pass
-    return self.response(200,{'archived':len(list((Path.home()/'orahai-growth'/'archived-proposals').glob('*/manifest.json'))),'learning':learning_status,'policy':g.get('policy'),'version':g['version'],'phase':g['phase'].split(':')[0],'updated':g['updated'],'cycles':g['cycles'],'proposals':g['proposals'],'releases':g['releases'],'storage_free_mib':g['storage_free_mib'],'storage_total_mib':g['storage_total_mib'],'storage_reserve_mib':g['storage_reserve_mib'],'recent':[{'id':x['id'],'state':x['state'],'models':x['models'],'tests':x['tests']} for x in g['recent']]})
+    return self.response(200,{'learning':learning_status,'policy':g.get('policy'),'version':g['version'],'phase':g['phase'].split(':')[0],'updated':g['updated'],'cycles':g['cycles'],'proposals':g['proposals'],'releases':g['releases'],'storage_free_mib':g['storage_free_mib'],'storage_total_mib':g['storage_total_mib'],'storage_reserve_mib':g['storage_reserve_mib'],'recent':[{'id':x['id'],'state':x['state'],'models':x['models'],'tests':x['tests']} for x in g['recent']]})
    except Exception:return self.err(503,'Growth dashboard temporarily unavailable')
 
   assets={'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript'),'/icon-192.png':('icon-192.png','image/png'),'/icon-512.png':('icon-512.png','image/png')}
   if p in assets:
-   name,mime=assets[p];return self.response(200,(ROOT/name).read_bytes(),mime)
+   name,mime=assets[p];return self.static(name,mime)
   if p in ('/','/account.js','/account.css'):
    name,typ={'/':('index.html','text/html; charset=utf-8'),'/account.js':('account.js','text/javascript'),'/account.css':('account.css','text/css')}[p]
-   return self.response(200,(ROOT/name).read_bytes(),typ)
+   return self.static(name,typ)
   if p=='/account/models':
+   if not limit('models:'+self.client_ip(),60,60):return self.err(429,'Too many requests')
    try:
-    st=local_get('/api/provider-status'); names=st['iphone_models']+(['android:qwen2.5:0.5b'] if st['android_ready'] else [])
-    return self.response(200,{'models':['auto']+names,'installed':names,'providers':st,'local':True})
+    st=provider_status(); names=list(st.get('iphone_models') or [])+(['android:qwen2.5:0.5b'] if st.get('android_ready') else [])
+    # Minimised guest view: only the fields the UI uses, not the whole
+    # gateway status object.
+    providers={'iphone_online':bool(st.get('iphone_online')),'iphone_models':list(st.get('iphone_models') or []),'android_ready':bool(st.get('android_ready')),'android_installed':bool(st.get('android_installed'))}
+    return self.response(200,{'models':['auto']+names,'installed':names,'providers':providers,'local':True})
    except Exception:return self.err(503,'Models unavailable')
   return self.err(403,'Owner access required')
  def device_id(self):
@@ -179,16 +331,29 @@ class H(http.server.BaseHTTPRequestHandler):
    return hashlib.sha256(t.encode()).hexdigest() if re.fullmatch('[A-Za-z0-9_-]{43}',t) else ''
   except Exception:return ''
  def device_bearer(self):
-  if self.headers.get('Origin')!=ORIGIN:return ''
+  # POST endpoints already enforce Origin; growth GETs have no Origin, so
+  # only reject a *present but wrong* Origin here.
+  origin=self.headers.get('Origin')
+  if origin is not None and origin!=ORIGIN:return ''
   with device_db() as d:
    r=d.execute('SELECT bearer FROM devices WHERE id=? AND expires>?',(self.device_id(),int(time.time()))).fetchone()
-  return r[0] if r else ''
+   if not r:return ''
+   if not security.is_encrypted(r[0]):
+    d.execute('UPDATE devices SET bearer=? WHERE id=?',(security.encrypt_bearer(r[0]),self.device_id()))
+   return security.decrypt_bearer(r[0])
  def do_POST(self):
+  maybe_purge()
   if self.path=='/v1/chat/completions':
    import customer_api
    return customer_api.handle(self,self.path,globals(),True)
-  if self.headers.get('Origin') not in (ORIGIN,'http://100.73.109.18:11452','http://127.0.0.1:11452'):return self.err(403,'Origin rejected')
+  allowed_origins=(ORIGIN,'http://100.73.109.18:11452','http://127.0.0.1:11452')
+  if self.headers.get('Origin') not in allowed_origins:return self.err(403,'Origin rejected')
   p=self.path
+  # Uniform CSRF (M13): exact Origin (above) plus X-Orah-Request custom
+  # header or Sec-Fetch-Site: same-origin. /mcp is a public read-only API
+  # with no cookie auth, so it is exempt from the custom-header part.
+  if p!='/mcp' and not security.csrf_ok(self.headers,allowed_origins,self.client_address[0]):
+   return self.err(403,'CSRF check failed')
   if p=='/account/api-keys':
    import customer_api
    return customer_api.handle(self,p,globals(),True)
@@ -198,70 +363,83 @@ class H(http.server.BaseHTTPRequestHandler):
   if p in ('/account/handoff-start','/account/handoff-challenge','/account/handoff-approve','/account/handoff-claim'):
    import handoff
    return handoff.handle(self,p,globals())
-  if p in ('/account/signup','/account/login','/account/logout','/account/wallet-challenge','/account/wallet-login'):
+  if p in ('/account/signup','/account/login','/account/logout','/account/wallet-challenge','/account/wallet-login','/account/change-password','/account/sessions-revoke-all','/account/request-verification','/account/verify-email','/account/request-reset','/account/reset-password'):
    import auth_routes
    return auth_routes.handle(self,p,globals())
   if p=='/account/admin':
    if self.headers.get('Origin')!=ORIGIN:return self.err(403,'Origin rejected')
+   if not security.cf_access_ok(self.headers):return self.err(401,'Trusted device required')
    token=self.device_bearer()
    if not token:return self.err(401,'Trusted device required')
    if not limit('admin:'+self.device_id(),30,60):return self.err(429,'Too many requests')
    try:
-    n=int(self.headers.get('Content-Length','0'))
-    if not 0<n<=512:return self.err(400,'Invalid request')
-    action=json.loads(self.rfile.read(n)).get('action')
+    action=json.loads(security.read_body(self,512)).get('action')
     if action not in ('status','pause','resume'):return self.err(400,'Invalid action')
-    conn=http.client.HTTPConnection('127.0.0.1',3000,timeout=5)
-    try:
-     conn.request('POST','/mcp',json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'OrahAI admin','version':'1'}}}),{'Authorization':token,'Content-Type':'application/json','Accept':'application/json, text/event-stream'})
-     r=conn.getresponse()
-     if r.status!=200 or b'"result"' not in r.read(16000):return self.err(401,'Trusted device rejected')
-    finally:conn.close()
+    if not mcp_validate(token):
+     security.log_event('admin_rejected',ip=self.client_ip())
+     return self.err(401,'Trusted device rejected')
     flag=Path.home()/'orahai-growth'/'paused'
     if action=='pause':flag.touch()
     elif action=='resume':flag.unlink(missing_ok=True)
-    with urllib.request.urlopen('http://127.0.0.1:11442/status',timeout=3) as r:g=json.load(r)
+    with urllib.request.urlopen('http://127.0.0.1:11442/status',timeout=3) as r:g=security.load_json_capped(r,262144)
     import shutil
     return self.response(200,{'growth':g,'paused':flag.exists(),'ram':available()//1048576,'disk':shutil.disk_usage(ROOT).free//1048576,'models':list(registry())})
    except Exception:return self.err(503,'Admin service unavailable')
-  if p in ('/account/device-login','/account/device-status','/account/device-logout'):
+  if p in ('/account/device-login','/account/device-status','/account/device-logout','/account/devices'):
    if self.headers.get('Origin')!=ORIGIN:return self.err(403,'Origin rejected')
-   if not limit('device:'+self.headers.get('CF-Connecting-IP','local')[:64],30,60):return self.err(429,'Too many requests')
+   if not security.cf_access_ok(self.headers):return self.err(401,'Trusted device required')
+   if not limit('device:'+self.client_ip(),30,60):return self.err(429,'Too many requests')
    if p=='/account/device-logout':
     with device_db() as d:d.execute('DELETE FROM devices WHERE id=?',(self.device_id(),))
     return self.response(200,{'connected':False},cookie='__Host-orah_device=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0')
-   if p=='/account/device-status':return self.response(200,{'connected':bool(self.device_bearer())})
+   if p=='/account/device-status':
+    # Revalidate against the gateway (60s cache), not just row existence.
+    return self.response(200,{'connected':device_revalidated(self.device_bearer())})
+   if p=='/account/devices':
+    # Owner device management (H4/M5): list / revoke one / revoke all.
+    # Requires a currently-valid trusted device.
+    if not device_revalidated(self.device_bearer()):return self.err(401,'Trusted device required')
+    try:d=json.loads(security.read_body(self,2048))
+    except Exception:return self.err(400,'Invalid request')
+    action=d.get('action','list')
+    with device_db() as dev:
+     if action=='revoke-all':
+      dev.execute('DELETE FROM devices')
+      security.log_event('devices_revoked_all',ip=self.client_ip())
+      return self.response(200,{'ok':True,'devices':[]},cookie='__Host-orah_device=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0')
+     if action=='revoke':
+      target=str(d.get('id',''))
+      if not re.fullmatch('[0-9a-f]{64}',target):return self.err(400,'Invalid device id')
+      dev.execute('DELETE FROM devices WHERE id=?',(target,))
+     elif action!='list':return self.err(400,'Invalid action')
+     rows=dev.execute('SELECT id,expires FROM devices ORDER BY expires').fetchall()
+    return self.response(200,{'devices':[{'id':r[0],'expires':r[1],'current':r[0]==self.device_id()} for r in rows]})
    token=self.headers.get('Authorization','')
    if not token.startswith('Bearer ') or not 20<=len(token)<=512:return self.err(401,'Bearer required')
-   conn=http.client.HTTPConnection('127.0.0.1',3000,timeout=10)
-   try:
-    conn.request('POST','/mcp',json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'OrahAI device','version':'1'}}}),{'Authorization':token,'Content-Type':'application/json','Accept':'application/json, text/event-stream'})
-    r=conn.getresponse()
-    if r.status!=200 or b'"result"' not in r.read(16000):return self.err(401,'Termux token rejected')
-   except Exception:return self.err(502,'Termux unavailable')
-   finally:conn.close()
+   if not mcp_validate(token):
+    security.log_event('device_login_rejected',ip=self.client_ip())
+    return self.err(401,'Termux token rejected')
    t=secrets.token_urlsafe(32)
    with device_db() as d:
     d.execute('DELETE FROM devices WHERE id=?',(self.device_id(),))
-    d.execute('INSERT INTO devices VALUES (?,?,?)',(hashlib.sha256(t.encode()).hexdigest(),token,int(time.time())+2592000))
-   return self.response(200,{'connected':True},cookie='__Host-orah_device='+t+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000')
+    # Cap stored devices; bearer encrypted at rest, 7-day expiry (H4).
+    d.execute('DELETE FROM devices WHERE id IN (SELECT id FROM devices ORDER BY expires ASC LIMIT MAX(0,(SELECT count(*) FROM devices)-?))',(MAX_DEVICES-1,))
+    d.execute('INSERT INTO devices VALUES (?,?,?)',(hashlib.sha256(t.encode()).hexdigest(),security.encrypt_bearer(token),int(time.time())+DEVICE_TTL))
+   security.log_event('device_login_ok',ip=self.client_ip())
+   return self.response(200,{'connected':True},cookie='__Host-orah_device='+t+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+str(DEVICE_TTL))
   if p=='/account/termux-install':
+   if not security.cf_access_ok(self.headers):return self.err(401,'Bearer token required')
    token=self.headers.get('Authorization','')
    if token=='Bearer trusted-device' or not token:token=self.device_bearer()
    if not token.startswith('Bearer ') or not 20<=len(token)<=512:return self.err(401,'Bearer token required')
    try:
-    n=int(self.headers.get('Content-Length','0'))
-    if not 0<n<=2000:return self.err(413,'Invalid request length')
-    d=json.loads(self.rfile.read(n))
+    d=json.loads(security.read_body(self,2000))
     package=d.get('package')
     if package not in ('system-upgrade','development-tools','jq','tree','ripgrep','nano','file','nodejs-lts','git','python','curl','openssh','wget','termux-services','zip','unzip','nginx'):return self.err(400,'Allowed packages: jq, tree, ripgrep, nano, file')
-    if not limit('install:'+self.headers.get('CF-Connecting-IP','local')[:64],30,60):return self.err(429,'Too many requests')
-    conn=http.client.HTTPConnection('127.0.0.1',3000,timeout=10)
-    try:
-     conn.request('POST','/mcp',json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'OrahAI install','version':'1'}}}),{'Authorization':token,'Content-Type':'application/json','Accept':'application/json, text/event-stream'})
-     r=conn.getresponse();raw=r.read(16000)
-     if r.status!=200 or b'"result"' not in raw:return self.err(401,'Termux token rejected')
-    finally:conn.close()
+    if not limit('install:'+self.client_ip(),30,60):return self.err(429,'Too many requests')
+    if not mcp_validate(token):
+     security.log_event('install_rejected',ip=self.client_ip())
+     return self.err(401,'Termux token rejected')
     if package=='system-upgrade':
      global maintenance_job
      with maintenance_guard:
@@ -278,7 +456,7 @@ class H(http.server.BaseHTTPRequestHandler):
        names=re.findall(r'^Inst (\S+)',plan,re.M)
        if re.search(r'^Inst \S+ \(',plan,re.M):return self.err(409,'New packages require separate maintenance review')
        digest=hashlib.sha256(plan.encode()).hexdigest()
-       if d.get('approve') is not True:return self.response(200,{'plan':plan,'digest':digest,'requires_confirmation':True})
+       if d.get('approve') is not True:return self.response(200,{'plan':plan[-60000:],'digest':digest,'requires_confirmation':True})
        if d.get('digest')!=digest:return self.err(409,'Upgrade plan changed; preview again')
        if not names:return self.response(200,{'status':'Already up to date','output':plan})
        maintenance_job={'task_id':secrets.token_hex(16),'running':True,'status':'Running','output':''}
@@ -287,18 +465,18 @@ class H(http.server.BaseHTTPRequestHandler):
         try:
          with os.fdopen(fd,'a') as held:
           env={**os.environ,'DEBIAN_FRONTEND':'noninteractive'}
-          download=subprocess.run(['apt-get','-y','--no-remove','--download-only','upgrade'],stdin=subprocess.DEVNULL,capture_output=True,text=True,env=env)
+          download=subprocess.run(['apt-get','-y','--no-remove','--download-only','upgrade'],stdin=subprocess.DEVNULL,capture_output=True,text=True,env=env,timeout=900)
           if download.returncode:
            run=download
            run.stderr+='\nDownload failed. Refresh package indexes in Termux and request a new approval plan. No installation attempted.'
           else:
-           check=subprocess.run(['apt-get','-s','upgrade'],capture_output=True,text=True)
+           check=subprocess.run(['apt-get','-s','upgrade'],capture_output=True,text=True,timeout=60)
            if check.returncode or hashlib.sha256(check.stdout.encode()).hexdigest()!=digest:
             run=check
             run.returncode=1
             run.stderr+='\nPlan changed. Request a new approval.'
            else:
-            run=subprocess.run(['apt-get','-y','--no-remove','--no-download','upgrade'],stdin=subprocess.DEVNULL,capture_output=True,text=True,env=env)
+            run=subprocess.run(['apt-get','-y','--no-remove','--no-download','upgrade'],stdin=subprocess.DEVNULL,capture_output=True,text=True,env=env,timeout=1800)
           result={'status':'Upgrade completed' if run.returncode==0 else 'Upgrade failed','output':(run.stdout+run.stderr)[-6000:],'running':False}
         except Exception:
          result={'status':'Upgrade execution error; inspect package state','running':False}
@@ -327,19 +505,18 @@ class H(http.server.BaseHTTPRequestHandler):
    except Exception:return self.err(503,'Installation unavailable or timed out')
   if p=='/account/termux-mcp':
    # Fixed loopback destination; no arbitrary proxy, no stored owner credentials.
+   if not security.cf_access_ok(self.headers):return self.err(401,'Bearer token required')
    token=self.headers.get('Authorization','')
    if token=='Bearer trusted-device' or not token:token=self.device_bearer()
    if not token.startswith('Bearer ') or not 20<=len(token)<=512:return self.err(401,'Bearer token required')
    try:
-    n=int(self.headers.get('Content-Length','0'))
-    if not 0<n<=16000:return self.err(413,'Invalid request length')
-    d=json.loads(self.rfile.read(n))
+    d=json.loads(security.read_body(self,16000))
     if d.get('method')=='tools/call':
      params=d.get('params',{})
      if not isinstance(params,dict) or params.get('name') not in ('ping','server_status','get_battery_status','get_storage_info') or params.get('arguments',{})!={}:return self.err(403,'Only approved read-only audit tools allowed')
     elif d.get('method') not in ('initialize','notifications/initialized','tools/list','ping'):return self.err(403,'Method not allowed')
 
-    if not limit('mcp-discovery:'+self.headers.get('CF-Connecting-IP','local')[:64],30,60):return self.err(429,'Too many connection attempts')
+    if not limit('mcp-discovery:'+self.client_ip(),30,60):return self.err(429,'Too many connection attempts')
     headers={'Authorization':token,'Content-Type':'application/json','Accept':'application/json, text/event-stream'}
     for k in ('Mcp-Session-Id','MCP-Protocol-Version'):
      if self.headers.get(k):headers[k]=self.headers[k][:200]
@@ -348,16 +525,15 @@ class H(http.server.BaseHTTPRequestHandler):
      conn.request('POST','/mcp',body=json.dumps(d).encode(),headers=headers)
      upstream=conn.getresponse();body=upstream.read(262145)
      if len(body)>262144:return self.err(502,'Discovery response too large')
-     self.send_response(upstream.status);self.send_header('Content-Type',upstream.getheader('Content-Type','application/json'));self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store')
+     self.send_response(upstream.status);self.send_header('Content-Type',upstream.getheader('Content-Type','application/json'));self.send_header('Content-Length',str(len(body)));self.security_headers()
      if upstream.getheader('Mcp-Session-Id'):self.send_header('Mcp-Session-Id',upstream.getheader('Mcp-Session-Id'))
      self.end_headers();self.wfile.write(body);return
     finally:conn.close()
    except Exception:return self.err(502,'Termux discovery unavailable')
   if p=='/mcp':
+   if not limit('public-mcp:'+self.client_ip(),60,60):return self.err(429,'Too many requests')
    try:
-    n=int(self.headers.get('Content-Length','0'))
-    if not 0<n<=16000:return self.err(413,'Invalid request length')
-    d=json.loads(self.rfile.read(n));method=d.get('method');ident=d.get('id')
+    d=json.loads(security.read_body(self,16000));method=d.get('method');ident=d.get('id')
     if method=='notifications/initialized':return self.response(202,b'')
     if method=='initialize':result={'protocolVersion':'2025-03-26','capabilities':{'tools':{}},'serverInfo':{'name':'OrahAI Public','version':'1.0'}}
     elif method=='tools/list':result={'tools':[{'name':'list_models','description':'List public text model names','inputSchema':{'type':'object','properties':{}}}]}
@@ -367,13 +543,15 @@ class H(http.server.BaseHTTPRequestHandler):
     return self.response(200,{'jsonrpc':'2.0','id':ident,'result':result})
    except Exception:return self.err(400,'Invalid MCP request')
   if p not in ('/account/chat','/account/chat-stream'):return self.err(403,'Owner access required')
+  if not CHAT_SEM.acquire(False):return self.err(429,'AI busy; try later')
+  self._chat_sem_held=True
   try:
-   n=int(self.headers.get('Content-Length','0'))
-   if not 0<n<=4500000:return self.err(413,'Invalid request length')
    if self.headers.get('Content-Type','').split(';')[0]!='application/json':return self.err(415,'JSON required')
-   d=json.loads(self.rfile.read(n))
+   d=json.loads(security.read_body(self,4500000,deadline_s=30))
    if not isinstance(d,dict):return self.err(400,'Invalid request')
   except (ValueError,TypeError):return self.err(400,'Invalid JSON')
+  try:self.connection.settimeout(180)
+  except OSError:pass
   images=d.get('images',[])
   if not isinstance(images,list) or len(images)>4 or any(not isinstance(x,str) or len(x)>1000000 for x in images):return self.err(400,'Maximum four compressed images')
   try:
@@ -382,14 +560,17 @@ class H(http.server.BaseHTTPRequestHandler):
   except Exception:return self.err(400,'Invalid image data')
   prompt=d.get('message','')
   if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=12000:return self.err(400,'Enter 1–12000 characters')
-  if not limit('burst:'+self.headers.get('CF-Connecting-IP','local')[:64],12,60):return self.err(429,'Too many rapid requests; wait briefly and retry')
+  if not limit('burst:'+self.client_ip(),12,60):return self.err(429,'Too many rapid requests; wait briefly and retry')
+  _uid,_t=self.session()
+  if not limit('chat-acct:'+(str(_uid) if _uid else 'guest:'+self.client_ip()),30,60):return self.err(429,'Too many rapid requests; wait briefly and retry')
+  if re.search(r'(?i)\b(search on (?:the )?web|search (?:the )?web|browse (?:the )?web|look up|search online|latest|current|today|price of|weather)\b',prompt) and not limit('research:'+self.client_ip(),6,60):return self.err(429,'Web research limit reached; wait briefly and retry')
   if not images and re.fullmatch(r'(?i)(?:(?:beautiful|great|nice|excellent|good job|please)[,!. ]+)*(?:(?:keep )?(?:develop|improve|upgrade)(?:ing)? yourself|continue (?:your )?self[- ]development|keep learning)[.! ]*',prompt.strip()):
    try:
-    with urllib.request.urlopen('http://127.0.0.1:11442/status',timeout=3) as r:g=json.load(r)
-    result='Thank you. I can improve through verified chat and coding lessons, evaluations and staged development. Growth engine reports: '+str(g.get('phase','unknown')).split(':')[0]+'. Monitoring cycles: '+str(g.get('cycles','unknown'))+'. Released improvements: '+str(g.get('releases','unknown'))+'. I have not started a new development job from this message. Administrators can manage development in the admin panel. Model weights are unchanged by this request.'
+    with urllib.request.urlopen('http://127.0.0.1:11442/status',timeout=3) as r:g=security.load_json_capped(r,262144)
+    result='Thank you. I can improve through verified chat and coding lessons, evaluations and staged development. I have not started a new development job from this message. Administrators can manage development in the admin panel. Model weights are unchanged by this request.'
    except Exception:result='Thank you. I can help plan and test improvements, but the growth service is currently unavailable. No development job was started.'
    if p.endswith('chat-stream'):
-    self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.end_headers()
+    self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.security_headers();self.end_headers()
     for obj in ({'model':'OrahAI','delta':result},{'done':True}):self.wfile.write((json.dumps(obj)+'\n').encode())
     return
    return self.response(200,{'answer':result,'model':'OrahAI'})
@@ -399,20 +580,20 @@ class H(http.server.BaseHTTPRequestHandler):
     name,url=item
     try:
      with urllib.request.urlopen(url,timeout=3) as r:
-      data=json.load(r)
-      if name=='Growth engine':
-       return name, 'Reachable; '+str(data.get('proposals','?'))+' proposals, '+str(data.get('releases','?'))+' releases; '+str(data.get('phase','unknown')).split(':')[0]
-      if name=='Local model registry':return name,'Reachable; '+str(len(data.get('models',[])))+' models'
-      return name,'Reachable; HTTP '+str(r.status)
+      security.read_capped(r,262144)
+      return name,'Reachable'
     except Exception:return name,'FAIL — endpoint unavailable or invalid response'
    with ThreadPoolExecutor(max_workers=3) as pool:
-    checks=list(pool.map(probe,[('Local model registry','http://127.0.0.1:11434/api/tags'),('Growth engine','http://127.0.0.1:11442/status'),('OrahDEX API','http://127.0.0.1:8080/api/health')]))
-   result='Actual self-diagnostic results (read-only):\n'+ '\n'.join(name+': '+value for name,value in checks)+'\nChat request routing: PASS.\nNext: review failed checks and growth backlog at https://ai.orahdex.site/admin. No repairs executed; owner-approved repair tools are not yet implemented. This test does not verify model inference or every feature.'
+    checks=list(pool.map(probe,[('Local model registry','http://127.0.0.1:11434/api/tags'),('Growth engine','http://127.0.0.1:11442/status')]))
+   result='Actual self-diagnostic results (read-only):\n'+ '\n'.join(name+': '+value for name,value in checks)+'\nChat request routing: PASS. No repairs executed. This test does not verify model inference or every feature.'
    if p.endswith('chat-stream'):
-    self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.end_headers()
+    self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.security_headers();self.end_headers()
     for obj in ({'model':'OrahAI Self Diagnostics','delta':result},{'done':True}):self.wfile.write((json.dumps(obj)+'\n').encode())
     return
    return self.response(200,{'answer':result,'model':'OrahAI Self Diagnostics'})
+  _selected=d.get('model','auto')
+  if not isinstance(_selected,str) or len(_selected)>100 or _selected not in allowed_models():
+   return self.err(400,'Model not available')
   try:
    with open(LOCK,'a') as f:
     try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -426,7 +607,7 @@ class H(http.server.BaseHTTPRequestHandler):
     if not images and (re.search(action_pattern,prompt) or previous):
      result='I understand: you want Termux updated, not an unrelated package installed. No update has been executed. This public chat cannot authorize system changes. An authenticated owner must review available upgrades and approve the maintenance operation. Existing OrahDEX, PostgreSQL and SSH services must be protected.'
      if p.endswith('chat-stream'):
-      self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.end_headers()
+      self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.security_headers();self.end_headers()
       for obj in ({'model':'Orah Action Router','delta':result},{'done':True}):self.wfile.write((json.dumps(obj)+'\n').encode())
       return
      return self.response(200,{'answer':result,'model':'Orah Action Router'})
@@ -438,9 +619,9 @@ class H(http.server.BaseHTTPRequestHandler):
       prompt=re.sub(r'(?i)\bgujrat\b','Gujarat state' if country=='India' else 'Gujrat city',previous)+' in '+country
     factual=bool(re.search(r'(?i)\b(how many|how much|population|statistics|headcount|number of|latest|current|today|who is the|price of|exchange rate|weather|when did)\b',prompt))
     if factual and re.search(r'(?i)\b(write|generate|fiction|story|code|my|private|password|token|secret|calculate)\b',prompt):factual=False
-    if not images and (factual or re.search(r'\b(search on (?:the )?web|search (?:the )?web|browse (?:the )?web|look up|search online)\b',prompt,re.I)):
+    if not images and d.get('web_search') is True and (factual or re.search(r'\b(search on (?:the )?web|search (?:the )?web|browse (?:the )?web|look up|search online)\b',prompt,re.I)):
      query=re.sub(r'(?i)^(?:please )?(?:search on (?:the )?web|search (?:the )?web|browse (?:the )?web|look up|search online)[: ]*','',prompt).strip()
-     if not query:query=next((x['content'] for x in reversed(old) if x['role']=='user'), '')
+     # M10: never reuse history as a search query; empty query asks below.
      if re.search(r'(?i)\bgujrat\b',query) and not re.search(r'(?i)\b(india|pakistan)\b',query):result='Do you mean Gujarat state in India or Gujrat city in Pakistan?'
      elif not query:result='What would you like me to search for?'
      else:
@@ -494,27 +675,33 @@ class H(http.server.BaseHTTPRequestHandler):
 
       except Exception:result='Web search is temporarily unavailable. Please retry.'
      if p.endswith('chat-stream'):
-      self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.end_headers()
+      self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.security_headers();self.end_headers()
       for obj in ({'model':'Orah Web','delta':result},{'done':True}):self.wfile.write((json.dumps(obj)+'\n').encode())
       return
      return self.response(200,{'answer':result,'model':'Orah Web'})
     if images:return self.err(400,'iPhone vision is not configured')
     if d.get('agent'):return self.err(400,'Agent mode is not configured for iPhone')
-    selected=d.get('model','auto')
-    model=selected
+    model=_selected  # allowlist-validated before the inference lock
     # Gateway owns the shared inference lock; release this routing lock before calling it.
     fcntl.flock(f,fcntl.LOCK_UN)
     streaming=p.endswith('chat-stream')
-    req={'model':model,'messages':[{'role':x['role'],'content':x['content']} for x in old[-8:]]+[{'role':'user','content':prompt}],'stream':streaming,'max_tokens':1024}
-    with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438/api/chat',data=json.dumps(req).encode(),headers={'Content-Type':'application/json',**(principal.sign_headers(chat_principal(self)) if principal else {})}),timeout=120) as res:
+    req={'model':model,'messages':[{'role':x['role'],'content':x['content']} for x in old[-8:]]+[{'role':'user','content':prompt}],'stream':streaming,'max_tokens':1024,'web_enabled':d.get('web_search') is True}
+    # Compose both tranches: internal token (H1, when configured) AND the
+    # HMAC-signed session principal (C1). The token authenticates this
+    # service; it must never upgrade a guest/account principal to owner.
+    fwd_headers={'Content-Type':'application/json',**security.internal_headers(),**(principal.sign_headers(chat_principal(self)) if principal else {})}
+    with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438/api/chat',data=json.dumps(req).encode(),headers=fwd_headers),timeout=120) as res:
      if not streaming:
-      z=json.load(res);return self.response(200,{'answer':z['message']['content'],'model':z.get('model',model)})
-     self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.send_header('Cache-Control','no-store, no-transform');self.end_headers()
+      z=security.load_json_capped(res,1048576);return self.response(200,{'answer':z['message']['content'][:200000],'model':z.get('model',model)})
+     self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.security_headers();self.end_headers()
      def emit(obj):
       self.wfile.write((json.dumps(obj)+'\n').encode());self.wfile.flush()
-     reported=None
+     reported=None;stream_bytes=0;stream_deadline=time.monotonic()+240
      try:
       for line in res:
+       stream_bytes+=len(line)
+       if stream_bytes>2097152 or time.monotonic()>stream_deadline:
+        emit({'error':'Inference stream limit reached'});return
        z=json.loads(line)
        if z.get('error'):emit({'error':z['error']});return
        actual=z.get('model')
@@ -529,8 +716,25 @@ class H(http.server.BaseHTTPRequestHandler):
      return
   except urllib.error.HTTPError as e:
    try:
-    detail=json.loads(e.read(4096)).get('error','AI unavailable')
+    detail=json.loads(security.read_capped(e,4096)).get('error','AI unavailable')
     return self.err(e.code if e.code in (400,429,503) else 503,detail)
    except Exception:return self.err(503,'AI unavailable; retry later')
   except Exception:return self.err(503,'AI unavailable; retry later')
-http.server.ThreadingHTTPServer(('127.0.0.1',11441),H).serve_forever()
+class BoundedHTTPServer(http.server.ThreadingHTTPServer):
+ daemon_threads=True
+ request_queue_size=64
+ _slots=threading.BoundedSemaphore(32)  # max concurrent handler threads
+ def process_request(self,request,client_address):
+  if not self._slots.acquire(timeout=2):
+   try:
+    request.sendall(b'HTTP/1.0 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+   except OSError:pass
+   self.shutdown_request(request);return
+  try:super().process_request(request,client_address)
+  except Exception:
+   self._slots.release();raise
+ def process_request_thread(self,request,client_address):
+  try:super().process_request_thread(request,client_address)
+  finally:self._slots.release()
+if __name__=='__main__':
+ BoundedHTTPServer(('127.0.0.1',11441),H).serve_forever()

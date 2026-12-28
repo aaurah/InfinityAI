@@ -21,5 +21,5 @@ timeoutMs = 20000
 
 [userenv]
 
-[userenv.development]
-ORAH_AI_BASE_URL = "https://staging-ai.orahdex.site/v1"
+# ORAH_AI_BASE_URL is intentionally not committed here (audit M15):
+# set it in Replit Secrets / environment if a non-default gateway is needed.
