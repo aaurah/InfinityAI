@@ -11,6 +11,7 @@ import github_web_auth as webauth
 import studio_tools
 import connector_directory as connectors
 import web_intel
+import principal
 import base64, contextlib, fcntl, html, http.server, ipaddress, json, shutil, os, pathlib, re, sqlite3, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 ROOT=pathlib.Path(__file__).resolve().parent
 HOME=pathlib.Path.home()
@@ -466,7 +467,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
    return 'loopback-browser' if self.headers.get('Origin') in self.browser_origins() else 'loopback-service'
   return 'unknown'
  def is_owner(self):
-  return self.principal() in ('internal','owner-public','loopback-browser')
+  # Signed owner session, or direct owner UI (public owner host / loopback
+  # browser). 'internal' alone is the accounts service forwarding any
+  # principal incl. guests -- not owner (C1/H6 composition).
+  return self.chat_principal()=='owner' or self.principal() in ('owner-public','loopback-browser')
  def principal_id(self):
   return guard.token_fingerprint() if self.principal()=='internal' else self.principal()
  def require_owner(self):
@@ -508,6 +512,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
   if self.headers.get('Cf-Access-Jwt-Assertion') or self.headers.get('CF-Ray'):return False
   if self.command=='POST' and self.headers.get('Sec-Fetch-Site')=='cross-site':return False
   return not origin or origin in self.browser_origins()
+ def chat_principal(self):
+  # C1 signed session principal (guest/account/owner), distinct from the
+  # transport principal() above: the internal token authenticates the
+  # accounts service, never the end user, so it cannot grant owner intents.
+  # Owner only via owner-password host session or accounts-signed owner;
+  # loopback/internal alone is guest (default-deny).
+  if self.headers.get('Host','')==access_guard.HOST and owner_password.valid(self.headers.get('Authorization','')):return 'owner'
+  return principal.verify(self.headers)
  def send_response(self,code,message=None):
   self._sent_headers=set()
   super().send_response(code,message)
@@ -801,6 +813,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
    if image_payload:
     if d.get('mode') in ('iphone','distributed'):raise APIError('Remote worker does not support images',400)
     intent='image_read'
+   if intent and not principal.intent_allowed(intent,self.chat_principal()):
+    # Guest/account chat is inference + web research only; owner tool
+    # intents (gh/MCP/selfdev/connectors) fall through to normal inference.
+    intent=None;requested=None;dev_intent=None;target=None
    if intent:
     t0=time.monotonic_ns()
     action_url=None;dev_proposal=None;code_proposal=None

@@ -11,6 +11,10 @@ LOCK=Path.home()/'orahai-auto/pwa-v4/inference.lock'
 sys.path.insert(0,str(LOCK.parent))
 import multi_thinking, load_manager, web_intel
 import security
+try:
+ import principal
+except Exception:
+ principal=None  # fail closed: engine treats unsigned calls as guest
 VISION={'bakllava:latest','llava-phi3:latest','llava:7b','granite3.2-vision:2b','moondream:latest','gemma3:4b'}
 EMBED={'qwen3-embedding:0.6b','nomic-embed-text:latest'}
 DEVICE_TTL=7*86400  # trusted-device lifetime (was 30 days, audit H4)
@@ -45,6 +49,13 @@ def device_db():
              (new_bearer,min(expires,now+DEVICE_TTL),row_id))
  d.commit()
  return d
+def chat_principal(h):
+ # Principal from the real session only; client-supplied principal headers
+ # are honoured solely when HMAC-signed by our own background worker.
+ if principal and h.headers.get('X-Orah-Principal-Sig'):return principal.verify(h.headers)
+ if h.device_bearer():return 'owner'
+ if h.session()[0]:return 'account'
+ return 'guest'
 def local_get(path,data=None,timeout=10):
  headers={'Content-Type':'application/json',**security.internal_headers()}
  with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438'+path,data=None if data is None else json.dumps(data).encode(),headers=headers),timeout=timeout) as r:
@@ -675,9 +686,10 @@ class H(http.server.BaseHTTPRequestHandler):
     fcntl.flock(f,fcntl.LOCK_UN)
     streaming=p.endswith('chat-stream')
     req={'model':model,'messages':[{'role':x['role'],'content':x['content']} for x in old[-8:]]+[{'role':'user','content':prompt}],'stream':streaming,'max_tokens':1024,'web_enabled':d.get('web_search') is True}
-    # Additive internal-auth header (C1/Tranche 1): sent only when the
-    # operator configured ORAHAI_INTERNAL_TOKEN; harmless when unset.
-    fwd_headers={'Content-Type':'application/json',**security.internal_headers()}
+    # Compose both tranches: internal token (H1, when configured) AND the
+    # HMAC-signed session principal (C1). The token authenticates this
+    # service; it must never upgrade a guest/account principal to owner.
+    fwd_headers={'Content-Type':'application/json',**security.internal_headers(),**(principal.sign_headers(chat_principal(self)) if principal else {})}
     with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438/api/chat',data=json.dumps(req).encode(),headers=fwd_headers),timeout=120) as res:
      if not streaming:
       z=security.load_json_capped(res,1048576);return self.response(200,{'answer':z['message']['content'][:200000],'model':z.get('model',model)})
