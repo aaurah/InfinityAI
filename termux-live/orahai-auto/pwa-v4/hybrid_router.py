@@ -1,4 +1,4 @@
-"""Private iPhone-first router; one bounded local fallback."""
+"""Private primary-engine router; one bounded local fallback."""
 import contextlib, fcntl, json, pathlib, threading, time, urllib.error
 LOCAL = 'http://127.0.0.1:11434'
 FALLBACK = 'qwen2.5:0.5b'
@@ -87,24 +87,24 @@ def open_chat(request,remote,selected,prompt,limit,stream,lock_path):
             upstream=request(remote+'/v1/chat/completions',{'model':m,'messages':prompt,'max_tokens':limit,'stream':stream},timeout=30)
         except Exception:
             invalidate()
-            if not auto: raise RouteError('Selected iPhone model unavailable; choose Automatic to enable fallback')
+            if not auto: raise RouteError('Selected OrahAI model unavailable; choose Automatic to enable fallback')
         else:
             with upstream:
                 yield upstream,m,False
             return
     if not auto and selected!=ANDROID_ID:
-        raise RouteError('Selected iPhone model unavailable; choose Automatic to enable fallback')
+        raise RouteError('Selected OrahAI model unavailable; choose Automatic to enable fallback')
     if not state['android_installed']:
-        raise RouteError('iPhone unavailable and no Android fallback installed')
+        raise RouteError('OrahAI unavailable and no fallback installed')
     if not memory_ok():
-        raise RouteError('iPhone unavailable; Android fallback paused to protect OrahDEX memory')
+        raise RouteError('OrahAI unavailable; fallback paused to protect OrahDEX memory')
     if sum(len(m.get('content','')) for m in prompt)>5000:
-        raise RouteError('Android fallback supports short text chats only; open iPhone AI for longer requests',400)
+        raise RouteError('Fallback supports short text chats only; reconnect OrahAI for longer requests',400)
     with open(lock_path,'a') as guard:
         try: fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except BlockingIOError: raise RouteError('Android fallback busy; retry shortly',429)
+        except BlockingIOError: raise RouteError('Fallback busy; retry shortly',429)
         try:
-            if not memory_ok(): raise RouteError('Android fallback paused to protect OrahDEX memory')
+            if not memory_ok(): raise RouteError('Fallback paused to protect OrahDEX memory')
             params={'model':FALLBACK,'messages':prompt,'stream':stream,'keep_alive':0,'options':{'num_ctx':1024,'num_predict':min(limit,160),'num_thread':2,'temperature':0.3}}
             with request(LOCAL+'/api/chat',params,timeout=75) as upstream:
                 yield upstream,ANDROID_ID,True

@@ -3,12 +3,12 @@ const $=id=>document.getElementById(id);let chats=[],current=null,controller=nul
 const orahHeaders=(extra={})=>({...extra,'X-Orah-Request':'1'});
 // Persisted copies never contain images or background-generation capability
 // data (key/payload/base), even when the user opts in to saving chat text.
-function persistedChats(keepImages=false){return chats.map(c=>({...c,messages:(c.messages||[]).map(m=>{const{images:storedImages,backgroundKey,backgroundPayload,backgroundBase,...rest}=m;return keepImages&&storedImages?{...rest,images:storedImages}:rest})}))}
+function persistedChats(keepImages=false){return chats.map(c=>({...c,messages:(c.messages||[]).map(m=>{const{images:storedImages,backgroundKey,backgroundPayload,backgroundBase,...rest}=m;const clean=rest.model?{...rest,model:brandedModel(rest.model)}:rest;return keepImages&&storedImages?{...clean,images:storedImages}:clean})}))}
 function purgeStoredBackground(){try{const raw=localStorage.getItem('orah-chats');if(!raw)return;const stored=JSON.parse(raw);if(!Array.isArray(stored))return;let changed=false;for(const c of stored)for(const m of c?.messages||[])for(const k of['backgroundKey','backgroundPayload','backgroundBase'])if(k in m){delete m[k];m.interrupted=true;changed=true}if(changed)localStorage.setItem('orah-chats',JSON.stringify(stored))}catch{}}
 // Saving is opt-in for new users (remember only when explicitly '1').
 // Existing users' saved chats are kept and loaded, but new messages are not
 // persisted until they opt in; an explicit legacy '0' clears the saved copy.
-try{const pref=localStorage.getItem('orah-remember');remember=pref==='1';purgeStoredBackground();if(pref==='0'){localStorage.removeItem('orah-chats');localStorage.removeItem('orah-active')}else{let stored=JSON.parse(localStorage.getItem('orah-chats')||'[]');if(Array.isArray(stored))chats=stored.filter(c=>c&&typeof c.title==='string'&&Array.isArray(c.messages)).map(c=>({...c,messages:c.messages.map(m=>{const{backgroundKey,backgroundPayload,backgroundBase,...rest}=m;return backgroundKey?{...rest,interrupted:true}:rest})}));legacySavedChats=pref===null&&chats.length>0;current=chats.find(c=>c.id===localStorage.getItem('orah-active'))||null}}catch{}
+try{const pref=localStorage.getItem('orah-remember');remember=pref==='1';purgeStoredBackground();if(pref==='0'){localStorage.removeItem('orah-chats');localStorage.removeItem('orah-active')}else{let stored=JSON.parse(localStorage.getItem('orah-chats')||'[]');if(Array.isArray(stored))chats=stored.filter(c=>c&&typeof c.title==='string'&&Array.isArray(c.messages)).map(c=>({...c,messages:c.messages.map(m=>{const{backgroundKey,backgroundPayload,backgroundBase,...rest}=m;const clean=rest.model?{...rest,model:brandedModel(rest.model)}:rest;return backgroundKey?{...clean,interrupted:true}:clean})}));legacySavedChats=pref===null&&chats.length>0;current=chats.find(c=>c.id===localStorage.getItem('orah-active'))||null}}catch{}
 // Web search consent: null = never chosen (off, except an explicit
 // "Search on web:" request), true = opted in, false = explicitly disabled.
 let webSearchPref=null;try{const w=localStorage.getItem('orah-web-search');webSearchPref=w==='1'?true:w==='0'?false:null}catch{}
@@ -47,7 +47,7 @@ function shouldContinue(prompt){
  if (/^\s*(hi|hello|hey|thanks|thank you|bye|ok|okay)[!.?\s]*$/.test(q))return false;
  return /(?:until|till|unless)\s+i\s+(?:say\s+)?stop|(?:never|don't|do not)\s+stop|keep\s+(?:writing|generating|going)|continue\s+(?:forever|indefinitely)|\b(?:[1-9]\d{2,}|[1-9][\d,]*000)\s*[- ]?\s*(?:pages?|chapters?|words?)\b/.test(q)||$('continuous').checked;
 }
-function status(t){$('status').textContent=t}
+function status(t){const clean=publicLabel(t);const el=$('status');el.textContent=clean;el.title=clean;el.setAttribute('aria-label',clean)}
 function save(){if(current)current.updatedAt=Date.now();if(!remember)return;try{localStorage.setItem('orah-chats',JSON.stringify(persistedChats()));localStorage.setItem('orah-active',current?.id||'')}catch{status('Browser storage full or unavailable — export chats to preserve them')}}
 // Deletions must reach storage even when saving is off, or a legacy saved
 // copy would resurrect the deleted chat. Remaining legacy images are kept
@@ -289,7 +289,7 @@ async function recoverBackground(){
  finally{const stopped=controller.signal.aborted;m.interrupted=!finished;delete m.backgroundKey;delete m.backgroundBase;save();controller=null;b.disabled=false;$('stop').hidden=true;render();status(chatDeletedWhileProcessing?'Chat deleted':stopped?'Stopped by you':finished?'Ready':'Response interrupted — use Retry');chatDeletedWhileProcessing=false}
 }
 recoverBackground();
-if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v3'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v3','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=3').then(r=>r.update()).catch(()=>{})}
+if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v4'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v4','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=4').then(r=>r.update()).catch(()=>{})}
 let mcpSession='',mcpProtocol='2025-03-26',mcpCounter=0;
 async function rpc(url,method,params={},token='',session=''){
  const sameOrigin=url.startsWith('/');let headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'};if(sameOrigin)headers['X-Orah-Request']='1';if(token)headers.Authorization='Bearer '+token;if(session)headers['Mcp-Session-Id']=session;if(method!=='initialize')headers['MCP-Protocol-Version']=mcpProtocol;
@@ -530,7 +530,7 @@ $('topChatOptions').onclick=()=>{const d=$('chatMenuDialog');const ids=['chatSha
 
 /* ===== Advanced UI (2026-12-28): search/pin/export/import/edit/shortcuts ===== */
 /* UI-PURE-START */
-function publicLabel(s){return String(s||'').replace(/i[p]hone/gi,'OrahAI').replace(/androi[d]/gi,'OrahAI').replace(/qw[e]n[\w.:-]*/gi,'Orah Nexus')}
+function publicLabel(s){return String(s||'').replace(/AI offline\s*·\s*open the i[p]hone app/gi,'AI offline').replace(/open the i[p]hone app/gi,'OrahAI reconnecting').replace(/i[p]hone/gi,'OrahAI').replace(/androi[d]/gi,'OrahAI').replace(/qw[e]n[\w.:-]*/gi,'Orah Nexus')}
 function brandedModel(m){const friendly=['Orah Nexus','Orah Prism','Graph Engine','Device clock','Termux action router'];return friendly.includes(m)?m:'Orah Nexus'}
 function slugify(t){return String(t||'chat').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'chat'}
 function approxTokens(t){return Math.max(0,Math.ceil(String(t||'').length/4))}

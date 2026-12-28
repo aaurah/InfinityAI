@@ -12,7 +12,7 @@ const pure = js.slice(js.indexOf('/* UI-PURE-START */'), js.indexOf('/* UI-PURE-
 const ctx = {};
 vm.createContext(ctx);
 vm.runInContext(pure, ctx);
-const { brandedModel, slugify, approxTokens, searchChats, sortChats, chatSnippet, chatToMarkdown, validateImport } = ctx;
+const { publicLabel, brandedModel, slugify, approxTokens, searchChats, sortChats, chatSnippet, chatToMarkdown, validateImport } = ctx;
 
 const chats = [
   { id: '1', title: 'Cooking', pinned: false, updatedAt: 10, messages: [{ role: 'user', content: 'pasta recipe please' }] },
@@ -61,4 +61,6 @@ assert.ok(js.includes('new Option(brandedModel('), 'model select must use friend
 assert.ok(!js.includes('qwen'), 'raw model id in frontend');
 assert.equal(brandedModel('qwen4-35b-a3b-nvfp4-fast-gguf'), 'Orah Nexus');
 assert.equal(brandedModel('android:some-model'), 'Orah Nexus');
+assert.equal(publicLabel('AI offline · open the iPhone app'), 'AI offline');
+assert.equal(publicLabel('OrahAI · qwen4-35b-a3b-nvfp4-fast-gguf'), 'OrahAI · Orah Nexus');
 console.log('frontend UI tests: all pass');
