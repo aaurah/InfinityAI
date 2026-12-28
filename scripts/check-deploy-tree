@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+// Deploy-tree completeness + duplicate-divergence check (audit M16).
+//
+// Canonical frontend/backend tree: termux-live/ (see README.md).
+// The repo-root frontend files are a duplicate snapshot of
+// termux-live/orahai-accounts/ and must stay byte-identical to it;
+// a fix applied to only one copy is exactly the divergence this catches.
+//
+// Checks, with no dependencies (Node stdlib only):
+//   1. Every same-origin src/href in the canonical HTML pages and every
+//      icon in the canonical manifests resolves to a file in the
+//      canonical tree. A reference that only exists at the repo root
+//      (today: the PWA icons) is a WARNING — the deploy step must copy
+//      it in; a reference that exists nowhere is an ERROR.
+//   2. Root duplicate files are byte-identical to their canonical copy.
+//
+// Usage: node scripts/check-deploy-tree [--root <repo-root>] [--strict]
+//   --strict  treat warnings as errors (use once icons live in-tree).
+// Exit code: 0 = ok (warnings allowed unless --strict), 1 = errors.
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const args = process.argv.slice(2);
+const strict = args.includes("--strict");
+const rootArg = args.indexOf("--root");
+const root =
+  rootArg >= 0 && args[rootArg + 1]
+    ? resolve(args[rootArg + 1])
+    : resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+const CANONICAL_TREES = [
+  "termux-live/orahai-accounts",
+  "termux-live/orahai-auto/pwa-v4",
+];
+// Root files duplicated from the canonical accounts tree.
+const DUPLICATES = [
+  "index.html",
+  "account.js",
+  "account.css",
+  "growth.html",
+  "growth.js",
+  "manifest.webmanifest",
+  "sw.js",
+];
+// Extensionless page routes served by the backend -> file on disk.
+const ROUTES = { "/": "index.html", "/admin": "admin.html", "/developer": "developer.html", "/growth": "growth.html" };
+// Server-generated routes (no file on disk): pwa-v4 serves /dev-theme.css
+// from selfdev state. Add a path here only with the serving code cited.
+const DYNAMIC_ROUTES = new Set(["/dev-theme.css"]);
+
+const errors = [];
+const warnings = [];
+
+function refsFromHtml(html) {
+  const refs = [];
+  for (const m of html.matchAll(/(?:src|href)\s*=\s*"([^"]+)"/g)) refs.push(m[1]);
+  for (const m of html.matchAll(/(?:src|href)\s*=\s*'([^']+)'/g)) refs.push(m[1]);
+  return refs;
+}
+
+function refsFromManifest(text) {
+  try {
+    const manifest = JSON.parse(text);
+    return (manifest.icons ?? []).map((icon) => icon.src).filter(Boolean);
+  } catch {
+    errors.push("manifest.webmanifest is not valid JSON");
+    return [];
+  }
+}
+
+function checkRef(tree, sourceFile, ref) {
+  if (/^(https?:|data:|mailto:|#)/i.test(ref)) return; // external / inline
+  const path = ref.split(/[?#]/)[0];
+  if (!path || DYNAMIC_ROUTES.has(path)) return;
+  const rel = ROUTES[path] ?? path.replace(/^\//, "");
+  if (existsSync(join(root, tree, rel))) return;
+  if (existsSync(join(root, rel))) {
+    warnings.push(
+      `${tree}/${sourceFile} references ${ref}, which exists only at repo root (${rel}); deploy step must copy it into ${tree}/`,
+    );
+    return;
+  }
+  errors.push(`${tree}/${sourceFile} references ${ref}, which exists in neither ${tree}/ nor repo root`);
+}
+
+for (const tree of CANONICAL_TREES) {
+  const treeDir = join(root, tree);
+  if (!existsSync(treeDir)) {
+    errors.push(`canonical tree missing: ${tree}`);
+    continue;
+  }
+  for (const name of readdirSync(treeDir)) {
+    if (name.endsWith(".html")) {
+      for (const ref of refsFromHtml(readFileSync(join(treeDir, name), "utf8"))) {
+        checkRef(tree, name, ref);
+      }
+    } else if (name === "manifest.webmanifest") {
+      for (const ref of refsFromManifest(readFileSync(join(treeDir, name), "utf8"))) {
+        checkRef(tree, name, ref);
+      }
+    }
+  }
+}
+
+for (const name of DUPLICATES) {
+  const rootCopy = join(root, name);
+  const canonicalCopy = join(root, "termux-live/orahai-accounts", name);
+  if (!existsSync(rootCopy) || !existsSync(canonicalCopy)) {
+    errors.push(`duplicate pair incomplete: ${name} (root=${existsSync(rootCopy)}, canonical=${existsSync(canonicalCopy)})`);
+  } else if (!readFileSync(rootCopy).equals(readFileSync(canonicalCopy))) {
+    errors.push(
+      `duplicate divergence: ${name} differs between repo root and termux-live/orahai-accounts/ — apply the change to the canonical copy and re-copy, never edit one side only`,
+    );
+  }
+}
+
+for (const warning of [...new Set(warnings)]) console.log(`WARN  ${warning}`);
+for (const error of errors) console.log(`ERROR ${error}`);
+console.log(
+  `check-deploy-tree: ${errors.length} error(s), ${new Set(warnings).size} warning(s)${strict ? " (strict)" : ""}`,
+);
+process.exit(errors.length > 0 || (strict && warnings.length > 0) ? 1 : 0);

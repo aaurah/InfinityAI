@@ -1,0 +1,23 @@
+# Gitleaks config (audit M17). Extends the default ruleset; the only
+# allowlist entries are the credential-DETECTOR regex literals in the
+# web-intel / worker / GitHub-auth modules, which contain pattern
+# fragments (e.g. a character class after a token prefix), not secrets.
+title = "InfinityAI gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Credential-detector regex literals, not credentials"
+paths = [
+  '''termux-live/orahai-auto/pwa-v4/web_intel\.py$''',
+  '''termux-live/orahai-accounts/research-staging/web_intel\.py$''',
+  '''termux-live/orahai-auto/pwa-v4/iphone_worker\.py$''',
+  '''termux-live/orahai-auto/pwa-v4/github_web_auth\.py$''',
+]
+regexes = [
+  '''gh\[pousr\]_''',
+  '''github_pat_\[A-Za-z0-9_\]''',
+  '''ghp_\[A-Za-z0-9\]''',
+  '''sk-\[A-Za-z0-9_-\]''',
+]

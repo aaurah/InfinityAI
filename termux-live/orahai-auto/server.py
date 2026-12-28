@@ -4,8 +4,42 @@ from pathlib import Path
 ROOT=Path(__file__).parent
 BASE='http://127.0.0.1:11434'
 LOCK=threading.Lock()
+
+# --- Audit M7: legacy gateway, disabled by default ---
+# These pre-pwa-v4 gateways have no owner auth of their own and a
+# caller-chosen-session memory store. They refuse to start unless the
+# operator explicitly sets ORAHAI_LEGACY_GATEWAY=1 AND configures an
+# internal token (ORAHAI_INTERNAL_TOKEN or ORAHAI_INTERNAL_TOKEN_FILE,
+# 0600); every request must then carry X-Orah-Internal-Token.
+import secrets as _secrets
+def _legacy_token():
+ token=os.environ.get('ORAHAI_INTERNAL_TOKEN','').strip()
+ if not token and os.environ.get('ORAHAI_INTERNAL_TOKEN_FILE','').strip():
+  try:
+   fd=os.open(os.environ['ORAHAI_INTERNAL_TOKEN_FILE'].strip(),os.O_RDONLY|getattr(os,'O_NOFOLLOW',0))
+   try:
+    st=os.fstat(fd)
+    if st.st_uid!=os.getuid() or st.st_mode&0o077:return ''
+    token=os.read(fd,4097).decode().strip()
+   finally:os.close(fd)
+  except Exception:return ''
+ return token if len(token)>=16 and not any(c.isspace() for c in token) else ''
+def legacy_enabled():
+ return os.environ.get('ORAHAI_LEGACY_GATEWAY')=='1' and bool(_legacy_token())
+def legacy_authorized(handler):
+ token=_legacy_token()
+ provided=handler.headers.get('X-Orah-Internal-Token','')
+ return bool(token) and _secrets.compare_digest(provided.encode(),token.encode())
+def legacy_main(port,handler):
+ if not legacy_enabled():
+  raise SystemExit('Legacy OrahAI gateway disabled: set ORAHAI_LEGACY_GATEWAY=1 and '
+                   'ORAHAI_INTERNAL_TOKEN[_FILE] to run it (audit M7); pwa-v4 is the supported engine.')
+ ThreadingHTTPServer(('127.0.0.1',port),handler).serve_forever()
 def api(path,d=None):
- return json.load(urllib.request.urlopen(urllib.request.Request(BASE+path,data=None if d is None else json.dumps(d).encode(),headers={'Content-Type':'application/json'}),timeout=180))
+ with urllib.request.urlopen(urllib.request.Request(BASE+path,data=None if d is None else json.dumps(d).encode(),headers={'Content-Type':'application/json'}),timeout=180) as r:
+  raw=r.read(4194305)
+  if len(raw)>4194304:raise RuntimeError('Upstream response too large')
+  return json.loads(raw)
 def memory(session, messages=None):
  with sqlite3.connect(ROOT/'memory.db') as db:
   db.execute('create table if not exists history(session text, content text)')
@@ -35,8 +69,14 @@ HTML='''<!doctype html><meta name="viewport" content="width=device-width,initial
 class H(BaseHTTPRequestHandler):
  def sendj(self,d,status=200):
   b=json.dumps(d).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
- def do_HEAD(self): self.send_response(200);self.end_headers()
+ timeout=30
+ server_version='OrahAI'
+ sys_version=''
+ def do_HEAD(self):
+  if not legacy_authorized(self):return self.sendj({'error':'internal token required'},401)
+  self.send_response(200);self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
  def do_GET(self):
+  if not legacy_authorized(self):return self.sendj({'error':'internal token required'},401)
   if self.path=='/':
    b=HTML.encode();self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b)
   elif self.path=='/api/tags':
@@ -44,6 +84,7 @@ class H(BaseHTTPRequestHandler):
   elif self.path in ['/api/version','/api/ps']:self.sendj(api(self.path))
   else:self.sendj({'error':'not found'},404)
  def do_POST(self):
+  if not legacy_authorized(self):return self.sendj({'error':'internal token required'},401)
   try:
    n=int(self.headers.get('Content-Length','0'))
    if n>12000000: self.sendj({'error':'request too large'},413);return
@@ -79,11 +120,12 @@ class H(BaseHTTPRequestHandler):
     with upstream:
      for line in upstream:
       r=json.loads(line);r['selected_model']=m;answer+=r.get('message',{}).get('content','')
+      if len(answer)>200000:raise RuntimeError('Answer too large')
       if gen:r['response']=r.pop('message',{}).get('content','')
       self.wfile.write(json.dumps(r).encode()+b'\n');self.wfile.flush()
     if session:memory(session,[msg[-1],{'role':'assistant','content':answer}])
    finally:LOCK.release()
   except (BrokenPipeError,ConnectionResetError):pass
   except Exception as e:self.sendj({'error':str(e)},503)
-if __name__=='__main__':ThreadingHTTPServer(('127.0.0.1',11436),H).serve_forever()
+if __name__=='__main__':legacy_main(11436,H)
 

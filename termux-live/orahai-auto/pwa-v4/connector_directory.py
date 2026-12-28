@@ -1,5 +1,5 @@
 """Preapproved MCP endpoints; connection discovery only for external providers."""
-import json, urllib.request, urllib.error, threading, subprocess, re
+import json, time, urllib.request, urllib.error, threading, subprocess, re
 PROVIDERS={
  'termux':{'name':'Termux','url':'http://127.0.0.1:3000/mcp','auth':'automatic','description':'Built-in local device tools'},
  'termux-remote':{'name':'Termux Remote','url':'https://mcp.orahdex.site/mcp','auth':'bearer','description':'Cloudflare tunnel to your Termux device'},
@@ -28,14 +28,20 @@ def discover(provider,token=''):
    if r.headers.get('Mcp-Session-Id'):headers['Mcp-Session-Id']=r.headers['Mcp-Session-Id']
    if notify:return {}
    if 'text/event-stream' in r.headers.get('Content-Type',''):
-    total=0
-    for line in r:
+    total=0;deadline=time.monotonic()+25
+    while True:
+     if time.monotonic()>deadline:raise ConnectorError('MCP response timed out')
+     line=r.readline(1048577)
+     if not line:break
      total+=len(line)
-     if total>2097152:raise ConnectorError('MCP response exceeded size limit')
+     if total>2097152 or len(line)>1048576:raise ConnectorError('MCP response exceeded size limit')
      if line.startswith(b'data:'):
       obj=json.loads(line[5:])
       if 'result' in obj or 'error' in obj:return obj
-   else:return json.loads(r.read(2097152))
+   else:
+    raw=r.read(2097153)
+    if len(raw)>2097152:raise ConnectorError('MCP response exceeded size limit')
+    return json.loads(raw)
   raise ConnectorError('No MCP response received')
  try:
   init=rpc({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'OrahAI','version':'4.6'}}})
