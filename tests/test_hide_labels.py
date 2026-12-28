@@ -23,9 +23,9 @@ class HideLabels(unittest.TestCase):
             self.assertIsNone(BAD.search(text), f'{rel} leaks device/model string')
     def test_cache_bust_and_sw_v9(self):
         for rel in ('index.html','termux-live/orahai-accounts/index.html'):
-            self.assertIn('grok20261229',(ROOT/rel).read_text())
+            self.assertIn('composer20261229',(ROOT/rel).read_text())
         for rel in ('sw.js','termux-live/orahai-accounts/sw.js'):
-            self.assertIn('orahai-shell-v12-grok',(ROOT/rel).read_text())
+            self.assertIn('orahai-shell-v13-composer',(ROOT/rel).read_text())
         js=(ROOT/'account.js').read_text()
         self.assertIn("register('/sw.js?v=11')",js)
         self.assertIn('controllerchange',js)

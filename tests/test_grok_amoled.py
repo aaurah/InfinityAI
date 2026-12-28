@@ -27,5 +27,5 @@ class Grok(unittest.TestCase):
  def test_copies_cache(self):
   for f in ['index.html','account.js','account.css','sw.js']:
    self.assertEqual(read(f),read('termux-live/orahai-accounts/'+f),f)
-  self.assertIn('grok20261229',read('index.html'));self.assertIn('v12-grok',read('sw.js'))
+  self.assertIn('composer20261229',read('index.html'));self.assertIn('v13-composer',read('sw.js'))
 if __name__=='__main__':unittest.main()
