@@ -22,10 +22,12 @@ def handle(h,p):
       while not j['stop']:
        try:
         with urllib.request.urlopen(req,timeout=240) as r:
+         j['response']=r
          for line in r:
           if j['stop']:break
           z=json.loads(line)
-          with lock:j['events'].append(z)
+          with lock:
+           if not j['stop']:j['events'].append(z)
         break
        except urllib.error.HTTPError as e:
         if e.code!=429 or time.monotonic()>=deadline:raise
@@ -35,16 +37,25 @@ def handle(h,p):
          if j['stop']:break
          time.sleep(1)
      except urllib.error.HTTPError as e:
-      try:detail=json.loads(e.read(4096)).get('error','AI request failed')
-      except Exception:detail='AI request failed'
-      with lock:j['events'].append({'error':detail if isinstance(detail,str) and len(detail)<300 else 'AI request failed'})
+      if not j['stop']:
+       try:detail=json.loads(e.read(4096)).get('error','AI request failed')
+       except Exception:detail='AI request failed'
+       with lock:j['events'].append({'error':detail if isinstance(detail,str) and len(detail)<300 else 'AI request failed'})
      except Exception:
-      with lock:j['events'].append({'error':'Local inference unavailable or busy. Please retry shortly.'})
+      if not j['stop']:
+       with lock:j['events'].append({'error':'Local inference unavailable or busy. Please retry shortly.'})
      finally:
       with lock:j['done']=True;j['time']=time.time()
     threading.Thread(target=run,daemon=True).start()
    if not j:return h.err(404,'Job expired')
-   if p.endswith('stop'):j['stop']=True
+   if p.endswith('stop'):
+    j['stop']=True
+    # Close the upstream stream so generation actually stops server-side
+    # (e.g. chat deleted while processing) instead of running to completion.
+    resp=j.get('response')
+    if resp is not None:
+     try:resp.close()
+     except Exception:pass
    offset=max(0,int(d.get('offset',0)))
    result={'events':j['events'][offset:],'finished':j['done']}
   return h.response(200,result)
