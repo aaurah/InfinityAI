@@ -310,7 +310,7 @@ by('navWorkers').onclick=async()=>{close('drawer');show('workerDialog');try{work
 by('closeWorkers').onclick=()=>{by('workerKey').value='';close('workerDialog')};
 by('workerConnect').onclick=async()=>{let b=by('workerConnect'),key=by('workerKey').value.trim();by('workerKey').value='';b.disabled=true;try{by('workerStatus').textContent='Checking private worker…';workerDisplay(await workerApi('connect',{endpoint:by('workerUrl').value.trim(),token:key}))}catch(e){by('workerStatus').textContent=e.message}finally{key='';b.disabled=false}};
 by('workerModel').onchange=async()=>{try{workerDisplay(await workerApi('select',{model:by('workerModel').value}))}catch(e){by('workerStatus').textContent=e.message}};
-by('workerTest').onclick=async()=>{let b=by('workerTest');b.disabled=true;by('workerStatus').textContent='Testing actual iPhone inference…';try{let r=await workerApi('test');by('workerResult').textContent=JSON.stringify(r,null,2);by('workerStatus').textContent='Live inference returned a response'}catch(e){by('workerStatus').textContent=e.message}finally{b.disabled=false}};
+by('workerTest').onclick=async()=>{let b=by('workerTest');b.disabled=true;by('workerStatus').textContent='Testing actual OrahAI inference…';try{let r=await workerApi('test');by('workerResult').textContent=JSON.stringify(r,null,2);by('workerStatus').textContent='Live inference returned a response'}catch(e){by('workerStatus').textContent=e.message}finally{b.disabled=false}};
 by('workerDisconnect').onclick=async()=>{try{workerDisplay(await workerApi('disconnect'));by('workerResult').textContent=''}catch(e){by('workerStatus').textContent=e.message}};
 
 // Static website builder: never execute generated scripts or load external resources.

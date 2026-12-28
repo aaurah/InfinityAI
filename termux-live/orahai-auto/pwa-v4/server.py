@@ -797,7 +797,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
    intent='website_lookup' if website else 'github_repo_view' if target else chat_mcp_intent(messages)
    entity=None
    conversational=bool(re.fullmatch(r"(?:hi|hey|hello|hiya|good morning|good evening|bi|bye|thanks|thank you|how are you|who are you|what(?:'s| is) your name|(?:hi|hey|hello)[ ,]+(?:how are you|who are you|what(?:'s| is) your name))[\s?!.,]*",q))
-   if not intent and not conversational and not any(m.get('images') for m in messages[-1:]) and d.get('mode','auto') not in ('iphone','distributed','multi'):
+   if not intent and not conversational and not any(m.get('images') for m in messages[-1:]) and d.get('mode','auto') not in ('iphone','remote','distributed','multi'):
     entity=web_intel.entity_target(next((m['content'] for m in reversed(messages) if m['role']=='user'),''))
     if entity and (entity.casefold() in web_intel.PROJECT_ALIASES or d.get('mode','auto') in ('auto','web','research','high','quality','power','agent','developer')):intent='entity_lookup'
    if requested and intent not in ('github_repo_view','github_repo_list','github_action_unsupported'):intent='directory_connect'
@@ -811,7 +811,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
    for msg in messages:
     if msg is not latest_user:msg.pop('images',None)
    if image_payload:
-    if d.get('mode') in ('iphone','distributed'):raise APIError('Remote worker does not support images',400)
+    if d.get('mode') in ('iphone','remote','distributed'):raise APIError('Remote worker does not support images',400)
     intent='image_read'
    if intent and not principal.intent_allowed(intent,self.chat_principal()):
     # Guest/account chat is inference + web research only; owner tool

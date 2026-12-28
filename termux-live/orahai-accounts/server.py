@@ -197,15 +197,37 @@ def provider_status():
  cached=cache_get('provider-status')
  if cached is not None:return cached
  return cache_set('provider-status',local_get('/api/provider-status'),15)
+def _actual_models(st):
+ names=list(st.get('iphone_models') or [])
+ if st.get('android_ready'):names.append('android:qwen2.5:0.5b')
+ return names
+def public_model_map():
+ # Opaque public aliases: raw engine model ids / device names never leave
+ # this service in a guest response. Routing values stay internal.
+ try: names=_actual_models(provider_status())
+ except Exception: names=[]
+ out={}
+ for i,n in enumerate(names):
+  alias='orah-nexus-fallback' if n.startswith('android:') else 'orah-nexus' if i==0 else 'orah-nexus-%d'%(i+1)
+  out[alias]=n
+ return out
+def resolve_model(selected):
+ if selected=='auto':return 'auto'
+ m=public_model_map()
+ if selected in m:return m[selected]
+ # Legacy clients/stored selects may still send a raw id; accept it
+ # internally only, responses are always branded.
+ return selected if selected in set(m.values()) else None
+def branded_model(actual):
+ return 'Orah Nexus'
+def public_text(s):
+ s=str(s or '')
+ s=re.sub(r'(?i)\biphone\b','OrahAI',s);s=re.sub(r'(?i)\bandroid\b','OrahAI',s)
+ s=re.sub(r'(?i)\bqwen[\w.:-]*','Orah Nexus',s)
+ return s
 def allowed_models():
- # Model allowlist (M6): auto + models the gateway itself advertises.
- try:
-  st=provider_status()
-  names=list(st.get('iphone_models') or [])
-  if st.get('android_ready'):names.append('android:qwen2.5:0.5b')
-  return {'auto',*names}
- except Exception:
-  return {'auto'}
+ # Model allowlist (M6): auto + public aliases for gateway models.
+ return {'auto',*public_model_map()}
 class H(http.server.BaseHTTPRequestHandler):
  protocol_version='HTTP/1.0'
  server_version='OrahAI';sys_version=''
@@ -339,11 +361,11 @@ class H(http.server.BaseHTTPRequestHandler):
   if p=='/account/models':
    if not limit('models:'+self.client_ip(),60,60):return self.err(429,'Too many requests')
    try:
-    st=provider_status(); names=list(st.get('iphone_models') or [])+(['android:qwen2.5:0.5b'] if st.get('android_ready') else [])
-    # Minimised guest view: only the fields the UI uses, not the whole
-    # gateway status object.
-    providers={'iphone_online':bool(st.get('iphone_online')),'iphone_models':list(st.get('iphone_models') or []),'android_ready':bool(st.get('android_ready')),'android_installed':bool(st.get('android_installed'))}
-    return self.response(200,{'models':['auto']+names,'installed':names,'providers':providers,'local':True})
+    st=provider_status(); aliases=list(public_model_map())
+    # Minimised, branded guest view: opaque aliases + neutral status
+    # fields only — no raw model ids or device names.
+    providers={'online':bool(st.get('iphone_online')),'model_count':len(st.get('iphone_models') or []),'fallback_ready':bool(st.get('android_ready')),'fallback_installed':bool(st.get('android_installed'))}
+    return self.response(200,{'models':['auto']+aliases,'installed':aliases,'providers':providers,'local':True})
    except Exception:return self.err(503,'Models unavailable')
   return self.err(403,'Owner access required')
  def device_id(self):
@@ -635,8 +657,8 @@ class H(http.server.BaseHTTPRequestHandler):
     for obj in ({'model':'OrahAI Self Diagnostics','delta':result},{'done':True}):self.wfile.write((json.dumps(obj)+'\n').encode())
     return
    return self.response(200,{'answer':result,'model':'OrahAI Self Diagnostics'})
-  _selected=d.get('model','auto')
-  if not isinstance(_selected,str) or len(_selected)>100 or _selected not in allowed_models():
+  _selected=resolve_model(d.get('model','auto')) if isinstance(d.get('model','auto'),str) and len(d.get('model','auto'))<=100 else None
+  if _selected is None:
    return self.err(400,'Model not available')
   try:
    with open(LOCK,'a') as f:
@@ -724,7 +746,7 @@ class H(http.server.BaseHTTPRequestHandler):
       return
      return self.response(200,{'answer':result,'model':'Orah Web'})
     # Images go to the engine vision path (max 2, validated above as JPEG).
-    if d.get('agent'):return self.err(400,'Agent mode is not configured for iPhone')
+    if d.get('agent'):return self.err(400,'Agent mode is not configured for OrahAI')
     model=_selected  # allowlist-validated before the inference lock
     # Gateway owns the shared inference lock; release this routing lock before calling it.
     fcntl.flock(f,fcntl.LOCK_UN)
@@ -740,7 +762,7 @@ class H(http.server.BaseHTTPRequestHandler):
     fwd_headers={'Content-Type':'application/json',**security.internal_headers(),**(principal.sign_headers(chat_principal(self)) if principal else {})}
     with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438/api/chat',data=json.dumps(req).encode(),headers=fwd_headers),timeout=120) as res:
      if not streaming:
-      z=security.load_json_capped(res,1048576);return self.response(200,{'answer':z['message']['content'][:200000],'model':z.get('model',model)})
+      z=security.load_json_capped(res,1048576);return self.response(200,{'answer':z['message']['content'][:200000],'model':branded_model(z.get('model',model))})
      self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.security_headers();self.end_headers()
      def emit(obj):
       self.wfile.write((json.dumps(obj)+'\n').encode());self.wfile.flush()
@@ -751,21 +773,21 @@ class H(http.server.BaseHTTPRequestHandler):
        if stream_bytes>2097152 or time.monotonic()>stream_deadline:
         emit({'error':'Inference stream limit reached'});return
        z=json.loads(line)
-       if z.get('error'):emit({'error':z['error']});return
+       if z.get('error'):emit({'error':public_text(z['error'])});return
        actual=z.get('model')
        if actual and actual!=reported:
-        reported=actual;emit({'model':actual,'phase':'Android fallback generating' if actual.startswith('android:') else 'iPhone generating'})
+        reported=actual;emit({'model':branded_model(actual),'phase':'OrahAI generating · fallback' if actual.startswith('android:') else 'OrahAI generating'})
        part=z.get('message',{}).get('content','')
        if part:emit({'delta':part})
        if z.get('done'):emit({'done':True});return
-      emit({'error':'Incomplete iPhone response'})
+      emit({'error':'Incomplete OrahAI response'})
      except (BrokenPipeError,ConnectionResetError):return
      except Exception:emit({'error':'Inference stream interrupted'})
      return
   except urllib.error.HTTPError as e:
    try:
     detail=json.loads(security.read_capped(e,4096)).get('error','AI unavailable')
-    return self.err(e.code if e.code in (400,429,503) else 503,detail)
+    return self.err(e.code if e.code in (400,429,503) else 503,public_text(detail))
    except Exception:return self.err(503,'AI unavailable; retry later')
   except Exception:return self.err(503,'AI unavailable; retry later')
 class BoundedHTTPServer(http.server.ThreadingHTTPServer):
