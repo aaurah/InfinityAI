@@ -3,3 +3,5 @@ body{background:#020608;color:#eafcff;font:16px/1.45 system-ui,-apple-system,"Se
 section{background:rgba(0,229,255,.07);border-color:rgba(0,229,255,.22);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}button,input{background:rgba(0,229,255,.10);border-color:rgba(0,229,255,.28)}
 
 #secret{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root{--fs-body:16px;--fs-caption:13px;--fs-title:20px;--fs-h2:24px}
+body,button,input,p,li,a{font-size:var(--fs-body)!important;line-height:1.55}small{font-size:var(--fs-caption)!important}h1{font-size:32px}h2{font-size:var(--fs-h2)}h3{font-size:var(--fs-title)}button,input{min-height:48px;border-radius:14px}section{border-radius:24px;padding:24px}

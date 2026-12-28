@@ -290,7 +290,7 @@ async function recoverBackground(){
  finally{const stopped=controller.signal.aborted;m.interrupted=!finished;delete m.backgroundKey;delete m.backgroundBase;save();controller=null;b.disabled=false;$('stop').hidden=true;render();status(chatDeletedWhileProcessing?'Chat deleted':stopped?'Stopped by you':finished?'Ready':'Response interrupted — use Retry');chatDeletedWhileProcessing=false}
 }
 recoverBackground();
-if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v6'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v6','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=6').then(r=>r.update()).catch(()=>{})}
+if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v6'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v6','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=8').then(r=>r.update()).catch(()=>{})}
 let mcpSession='',mcpProtocol='2025-03-26',mcpCounter=0;
 async function rpc(url,method,params={},token='',session=''){
  const sameOrigin=url.startsWith('/');let headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'};if(sameOrigin)headers['X-Orah-Request']='1';if(token)headers.Authorization='Bearer '+token;if(session)headers['Mcp-Session-Id']=session;if(method!=='initialize')headers['MCP-Protocol-Version']=mcpProtocol;
@@ -300,7 +300,7 @@ async function rpc(url,method,params={},token='',session=''){
 }
 async function discover(url,token=''){const init=await rpc(url,'initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'OrahAI',version:'1.0'}},token);mcpProtocol=init.result.protocolVersion||'2025-03-26';await rpc(url,'notifications/initialized',{},token,init.session);const x=await rpc(url,'tools/list',{},token,init.session);return x.result.tools||[]}
 async function defaultMcp(){try{const t=await discover('/mcp');$('defaultMcp').textContent='Built-in OrahAI MCP · Connected · '+t.length+' tool(s)'}catch{$('defaultMcp').textContent='Built-in MCP · Unavailable'}}
-$('mcpSettings').onclick=()=>{closeSidebar();$('mcpDialog').showModal();defaultMcp()};$('closeMcp').onclick=()=>{$('mcpToken').value='';$('mcpDialog').close()};
+$('mcpSettings').onclick=()=>{closeSidebar();$('mcpDialog').showModal();defaultMcp()};$('closeMcp').onclick=()=>{$('mcpToken').value='';$('mcpDialog').close()};$('mcpTest').onclick=async()=>{$('mcpStatus').textContent='Testing connection…';await defaultMcp();$('mcpConnect').click()};
 const termuxEndpoint='https://mcp.orahdex.site/mcp';
 let termuxTrusted=false,termuxDisconnected=false;
 async function restoreDevice(){try{const r=await fetch('/account/device-status',{method:'POST',headers:orahHeaders(),credentials:'same-origin',cache:'no-store'});if(r.ok&&(await r.json()).connected){termuxTrusted=true;if($('mcpPreset').value==='termux'){$('mcpToken').value='';$('mcpAuthNote').textContent='Trusted device · authenticated by cookie, no token sent';const tools=await discover('/account/termux-mcp','');showMcpTools(tools);$('mcpStatus').textContent='Connected · '+tools.length+' tools discovered'}}}catch{}}
@@ -401,7 +401,7 @@ async function publicTermuxCheck(prompt){
  finally{a.content.textContent=entry.content;a.content.dataset.raw=entry.content;renderMcpStatus(a,entry.content);actions(a);save();list();controller=null;send.disabled=false;status('Diagnostic finished');$('chat').scrollTop=$('chat').scrollHeight}
 }
 
-;(()=>{const el=document.getElementById('chatFontSize');if(!el)return;const valid=['8','9','10','11','12','13','16','19','22'];let v='13';try{const saved=localStorage.getItem('orah-chat-font');if(valid.includes(saved))v=saved}catch{}function apply(){document.documentElement.style.setProperty('--orah-chat-font',el.value+'px');try{localStorage.setItem('orah-chat-font',el.value)}catch{}}el.value=v;apply();el.addEventListener('change',apply)})();
+;(()=>{const el=document.getElementById('chatFontSize');if(!el)return;const valid=['14','16','18','20'];let v='16';try{const saved=localStorage.getItem('orah-chat-font');if(valid.includes(saved))v=saved}catch{}function apply(){document.documentElement.style.setProperty('--orah-chat-font',el.value+'px');try{localStorage.setItem('orah-chat-font',el.value)}catch{}}el.value=v;apply();el.addEventListener('change',apply)})();
 
 ;(()=>{
 const launch=document.createElement('button');launch.type='button';launch.textContent='AI Diagnostics & QA';document.getElementById('sidebar').append(launch);
