@@ -5,27 +5,27 @@
 <meta name="theme-color" content="#000000">
 <meta name="description" content="OrahAI — your local intelligence. Private AI chat running on your own device.">
 <meta name="color-scheme" content="dark light">
-<link rel="apple-touch-icon" href="/icon-192.png?v=simple20261229">
+<link rel="apple-touch-icon" href="/icon-192.png?v=grok20261229">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OrahAI — Local intelligence</title>
-<link rel="stylesheet" href="/account.css?v=simple20261229">
-<link rel="stylesheet" href="/settings.css?v=simple20261229">
-<link rel="icon" type="image/png" href="/icon-192.png?v=simple20261229">
+<link rel="stylesheet" href="/account.css?v=grok20261229">
+<link rel="stylesheet" href="/settings.css?v=grok20261229">
+<link rel="icon" type="image/png" href="/icon-192.png?v=grok20261229">
 </head>
-<body class="simple">
+<body class="simple grok">
 <button type="button" id="sidebarBackdrop" aria-label="Close menu" hidden>
 </button>
 <div class="appShell">
 <aside id="sidebar" class="rail" aria-label="Conversations">
 <div class="rail__brand">
 <span class="wordmark" aria-label="OrahAI">
-<img class="pantherMark" src="/panther.svg?v=simple20261229" alt="" aria-hidden="true">
+<img class="pantherMark" src="/panther.svg?v=grok20261229" alt="" aria-hidden="true">
 <span class="wordmark__name">Orah</span>
 <span class="wordmark__ai">AI</span>
 </span> <button type="button" id="closeSidebar" aria-label="Close menu">✕</button>
 </div>
-<button type="button" id="newChat" class="newChatButton">＋ New conversation</button>
+<button type="button" id="privateChat" class="privateButton">◌ Private Chat</button>
 <nav class="rail__nav" aria-label="Workspace">
 <span class="rail__label">Workspace</span>
 <div class="rail__search">
@@ -58,13 +58,14 @@
 <small>Private guest workspace</small>
 </div>
 <a href="/developer">Developer API</a>
+<button type="button" id="newChat" class="chatPill">✎ Chat</button>
 </aside>
 <main class="stage">
 <header class="commandBar">
 <button id="menu" type="button" aria-label="Toggle conversations" aria-expanded="false" aria-controls="sidebar">☰</button>
 <div class="wordmark wordmark--mobile">
 <span class="wordmark" aria-label="OrahAI">
-<img class="pantherMark" src="/panther.svg?v=simple20261229" alt="" aria-hidden="true">
+<img class="pantherMark" src="/panther.svg?v=grok20261229" alt="" aria-hidden="true">
 <span class="wordmark__name">Orah</span>
 <span class="wordmark__ai">AI</span>
 </span>
@@ -76,25 +77,8 @@
 <div id="messages" class="messages" role="log" aria-label="Messages" aria-live="off">
 </div>
 <div id="welcome" class="welcome">
-<div class="heroCard"><img class="pantherHero" src="/panther.svg?v=simple20261229" alt=""><h1>How can I help?</h1></div>
-<div class="ideas">
-<button type="button" data-prompt="Explain a complex topic simply">
-<strong>✦ Learn</strong>
-<small>Understand something new</small>
-</button>
-<button type="button" data-prompt="Write a Python function to sort a list">
-<strong>⌘ Code</strong>
-<small>Build and debug</small>
-</button>
-<button type="button" data-prompt="Brainstorm an original project">
-<strong>◇ Create</strong>
-<small>Explore new ideas</small>
-</button>
-<button type="button" data-prompt="Compare two ways to solve a problem">
-<strong>◉ Reason</strong>
-<small>Think through a problem</small>
-</button>
-</div>
+<div class="grokEmpty"><img class="pantherGhost" src="/panther.svg?v=grok20261229" alt="">
+<div id="privateIntro" hidden><h1>Private Chat</h1><p>This chat won't appear in history and will be fully erased</p></div></div>
 </div>
 <button id="scrollBottom" type="button" aria-label="Scroll to latest message" hidden>↓ Latest</button>
 </section>
@@ -119,11 +103,21 @@
 <div class="composer">
 <div id="attachment" class="attachmentTray" hidden></div>
 <div class="composerRow">
-<button id="attach" type="button" aria-label="Attach any file" title="Attach any file">＋</button>
+<button id="attach" type="button" aria-label="Add attachment or connector" aria-expanded="false" aria-controls="plusMenu" title="Add">＋</button>
 <input id="file" type="file" multiple hidden>
+<input id="cameraFile" type="file" accept="image/*" capture="environment" hidden>
+<input id="mediaFile" type="file" accept="image/*,video/*" multiple hidden>
+<div id="plusMenu" class="plusMenu" hidden>
+<button id="plusCamera" type="button">◎ Camera</button>
+<button id="plusMedia" type="button">▣ Photo or Video</button>
+<button id="plusFiles" type="button">▤ Files</button>
+<button id="plusConnectors" type="button">⌘ Connectors</button>
+<button id="plusSkills" type="button">✦ Skills</button>
+</div>
+<button id="fastPill" type="button" aria-label="Response mode">⚡ Fast</button>
 <button id="toolsBtn" type="button" aria-label="More tools" aria-expanded="false" aria-controls="toolsMenu">⋯</button>
 <label for="message" class="sr">Message</label>
-<textarea enterkeyhint="send" id="message" placeholder="Ask anything" rows="1" maxlength="12000" aria-describedby="charCount"></textarea>
+<textarea enterkeyhint="send" id="message" placeholder="Ask Anything" rows="1" maxlength="12000" aria-describedby="charCount"></textarea>
 <span id="charCount" class="sr" aria-live="off"></span>
 <button id="voice" type="button" aria-label="Voice input" title="Voice input" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button>
 <button id="stop" aria-label="Stop generation" type="button" hidden>■</button>
@@ -396,6 +390,7 @@
 <p id="mcpStatus" role="status" aria-live="polite">Not tested</p>
 <details open>
 <summary>Discovered tools</summary>
+<div id="connectorsList" class="connectorsList" aria-label="Connectors"></div>
 <div id="mcpTools">
 </div>
 </details>
@@ -427,7 +422,7 @@
 <dialog id="accountDialog" class="accountSheet" aria-labelledby="authTitle">
 <div class="auth-brand">
 <span class="wordmark">
-<img class="pantherMark" src="/panther.svg?v=simple20261229" alt="" aria-hidden="true">
+<img class="pantherMark" src="/panther.svg?v=grok20261229" alt="" aria-hidden="true">
 <span class="wordmark__name">Orah</span>
 <span class="wordmark__ai">AI</span>
 </span>
@@ -512,13 +507,13 @@
 </ul>
 <button type="button" id="closeShortcuts">Close</button>
 </dialog>
-<script src="/account.js?v=simple20261229">
+<script src="/account.js?v=grok20261229">
 </script>
-<script src="/auth.js?v=simple20261229">
+<script src="/auth.js?v=grok20261229">
 </script>
-<script src="/connect.js?v=simple20261229">
+<script src="/connect.js?v=grok20261229">
 </script>
-<script src="/settings.js?v=simple20261229">
+<script src="/settings.js?v=grok20261229">
 </script>
 </body>
 </html>

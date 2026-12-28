@@ -27,7 +27,7 @@ class SendReply(unittest.TestCase):
                      ('index.html','termux-live/orahai-accounts/index.html'),
                      ('sw.js','termux-live/orahai-accounts/sw.js')]:
             self.assertEqual((ROOT/a).read_bytes(), (ROOT/b).read_bytes(), a)
-        self.assertIn('simple20261229', (ROOT/'index.html').read_text())
-        self.assertIn('v11-simple', (ROOT/'sw.js').read_text())
+        self.assertIn('grok20261229', (ROOT/'index.html').read_text())
+        self.assertIn('v12-grok', (ROOT/'sw.js').read_text())
 if __name__ == '__main__':
     unittest.main()

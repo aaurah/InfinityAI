@@ -18,9 +18,9 @@ class BrandNewFrontend(unittest.TestCase):
 
     def test_new_shell_and_settings(self):
         html = read('index.html')
-        for token in ['class="simple"', 'appShell', 'class="rail"', 'commandBar', 'class="dock"',
+        for token in ['class="simple grok"', 'appShell', 'class="rail"', 'commandBar', 'class="dock"',
                       'settingsNav', 'settingsLayout', 'data-settings-tab="appearance"',
-                      'data-settings-panel="data"', 'heroCard', 'simple20261229']:
+                      'data-settings-panel="data"', 'grokEmpty', 'grok20261229']:
             self.assertIn(token, html, token)
         settings_js = read('termux-live/orahai-accounts/settings.js')
         for token in ['data-settings-tab', 'showTab', 'settingsSearch', 'data-setting-action']:
@@ -73,7 +73,7 @@ class BrandNewFrontend(unittest.TestCase):
     def test_copies_and_cache(self):
         for f in ['index.html', 'account.js', 'account.css', 'sw.js', 'manifest.webmanifest', 'panther.svg']:
             self.assertEqual(read(f), read('termux-live/orahai-accounts/' + f), f)
-        self.assertIn('orahai-shell-v11-simple', read('sw.js'))
+        self.assertIn('orahai-shell-v12-grok', read('sw.js'))
         self.assertIn("register('/sw.js?v=11')", read('account.js'))
 
 if __name__ == '__main__':

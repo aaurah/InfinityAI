@@ -19,7 +19,7 @@ class SimpleTheme(unittest.TestCase):
         for i in ['attach', 'toolsBtn', 'message', 'voice', 'stop']:
             self.assertIn(f'id="{i}"', row, i)
         self.assertIn('type="submit"', row)
-        self.assertIn('placeholder="Ask anything"', row)
+        self.assertIn('placeholder="Ask Anything"', row)
         menu = html[html.index('id="toolsMenu"'):html.index('class="composer"')]
         for i in ['promptBtn', 'webToggle', 'mode', 'continuous']:
             self.assertIn(f'id="{i}"', menu, i)
@@ -45,8 +45,8 @@ class SimpleTheme(unittest.TestCase):
     def test_copies_and_cache(self):
         for f in ['index.html', 'account.js', 'account.css', 'sw.js']:
             self.assertEqual(read(f), read('termux-live/orahai-accounts/' + f), f)
-        self.assertIn('simple20261229', read('index.html'))
-        self.assertIn('v11-simple', read('sw.js'))
+        self.assertIn('grok20261229', read('index.html'))
+        self.assertIn('v12-grok', read('sw.js'))
 
 if __name__ == '__main__':
     unittest.main()
