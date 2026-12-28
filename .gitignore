@@ -87,3 +87,7 @@ studio-deps/
 id_rsa*
 attached_assets/
 **/src/.generated/
+
+# attachment uploads (runtime store, never commit user files)
+termux-live/orahai-accounts/attachments-store/
+attachments-store/

@@ -15,6 +15,10 @@ try:
  import principal
 except Exception:
  principal=None  # fail closed: engine treats unsigned calls as guest
+try:
+ import attachments
+except Exception:
+ attachments=None  # chat still works; attachment routes return 503
 VISION={'bakllava:latest','llava-phi3:latest','llava:7b','granite3.2-vision:2b','moondream:latest','gemma3:4b'}
 EMBED={'qwen3-embedding:0.6b','nomic-embed-text:latest'}
 DEVICE_TTL=7*86400  # trusted-device lifetime (was 30 days, audit H4)
@@ -56,6 +60,19 @@ def chat_principal(h):
  if h.device_bearer():return 'owner'
  if h.session()[0]:return 'account'
  return 'guest'
+def attachment_owner(h):
+ # Stable ownership key per principal; guests get an HttpOnly cookie so
+ # their uploads are not readable by other guests. Returns (key, cookie|None).
+ who=chat_principal(h)
+ if who=='owner':return 'owner:'+h.device_id(),None
+ if who=='account':return 'account:'+str(h.session()[0]),None
+ try:
+  t=SimpleCookie(h.headers.get('Cookie',''))['__Host-orah_att'].value
+  if re.fullmatch('[A-Za-z0-9_-]{43}',t):return 'guest:'+hashlib.sha256(t.encode()).hexdigest(),None
+ except Exception:pass
+ t=secrets.token_urlsafe(32)
+ secure='; Secure' if h.headers.get('Origin')==ORIGIN else ''
+ return 'guest:'+hashlib.sha256(t.encode()).hexdigest(),f'__Host-orah_att={t}; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800{secure}'
 def local_get(path,data=None,timeout=10):
  headers={'Content-Type':'application/json',**security.internal_headers()}
  with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438'+path,data=None if data is None else json.dumps(data).encode(),headers=headers),timeout=timeout) as r:
@@ -210,7 +227,7 @@ class H(http.server.BaseHTTPRequestHandler):
   self.send_header('X-Frame-Options','DENY')
   self.send_header('Strict-Transport-Security','max-age=31536000; includeSubDomains')
   self.send_header('Permissions-Policy','camera=(), microphone=(self), geolocation=(), payment=()')
-  self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+  self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  def static(self,name,typ):
   try:return self.response(200,(ROOT/name).read_bytes(),typ)
   except FileNotFoundError:return self.err(404,'Not found')
@@ -309,6 +326,10 @@ class H(http.server.BaseHTTPRequestHandler):
     return self.response(200,{'learning':learning_status,'policy':g.get('policy'),'version':g['version'],'phase':g['phase'].split(':')[0],'updated':g['updated'],'cycles':g['cycles'],'proposals':g['proposals'],'releases':g['releases'],'storage_free_mib':g['storage_free_mib'],'storage_total_mib':g['storage_total_mib'],'storage_reserve_mib':g['storage_reserve_mib'],'recent':[{'id':x['id'],'state':x['state'],'models':x['models'],'tests':x['tests']} for x in g['recent']]})
    except Exception:return self.err(503,'Growth dashboard temporarily unavailable')
 
+  if p.startswith('/account/attachments/'):
+   if not attachments:return self.err(503,'Attachments unavailable')
+   owner,_c=attachment_owner(self)
+   return attachments.serve(self,p.rsplit('/',1)[-1],owner)
   assets={'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript'),'/icon-192.png':('icon-192.png','image/png'),'/icon-512.png':('icon-512.png','image/png')}
   if p in assets:
    name,mime=assets[p];return self.static(name,mime)
@@ -360,6 +381,22 @@ class H(http.server.BaseHTTPRequestHandler):
   if p in ('/account/background-start','/account/background-poll','/account/background-stop'):
    import background_chat
    return background_chat.handle(self,p)
+  if p=='/account/attachments' or p.startswith('/account/attachments/'):
+   if not attachments:return self.err(503,'Attachments unavailable')
+   who=chat_principal(self);owner,cookie=attachment_owner(self)
+   ip=self.headers.get('CF-Connecting-IP','local')[:64]
+   if p=='/account/attachments':
+    if not limit('attach:'+ip,20,60):return self.err(429,'Too many uploads; wait briefly')
+    lim=attachments.LIMITS.get(who,attachments.LIMITS['guest'])
+    try:n=int(self.headers.get('Content-Length','0'))
+    except ValueError:return self.err(400,'Invalid request')
+    if not 0<n<=lim['max_file']:return self.err(413,f"File exceeds {lim['max_file']//1024**2} MB limit for {who}")
+    code,payload=attachments.store_upload(self.rfile.read(n),self.headers.get('X-Filename','file'),who,owner)
+    return self.response(code,payload,cookie=cookie)
+   aid=p.rsplit('/',1)[-1]
+   if self.headers.get('X-Attachment-Action')=='delete':
+    return self.response(200,{'deleted':attachments.delete_owned(aid,owner)},cookie=cookie)
+   return self.err(400,'Invalid attachment action')
   if p in ('/account/handoff-start','/account/handoff-challenge','/account/handoff-approve','/account/handoff-claim'):
    import handoff
    return handoff.handle(self,p,globals())
@@ -553,18 +590,25 @@ class H(http.server.BaseHTTPRequestHandler):
   try:self.connection.settimeout(180)
   except OSError:pass
   images=d.get('images',[])
-  if not isinstance(images,list) or len(images)>4 or any(not isinstance(x,str) or len(x)>1000000 for x in images):return self.err(400,'Maximum four compressed images')
+  if not isinstance(images,list) or len(images)>2 or any(not isinstance(x,str) or len(x)>1000000 for x in images):return self.err(400,'Maximum two compressed images for vision')
   try:
    raw_images=[base64.b64decode(x,validate=True) for x in images]
    if any(not jpeg_ok(x) for x in raw_images):return self.err(400,'JPEG images required')
   except Exception:return self.err(400,'Invalid image data')
+  att_ids=d.get('attachment_ids',[])
+  att_context=''
+  if att_ids:
+   if not attachments:return self.err(503,'Attachments unavailable')
+   owner,_c=attachment_owner(self)
+   att_context=attachments.context_for(att_ids,owner,chat_principal(self))
+   if att_context is None:return self.err(400,'Invalid or expired attachment')
   prompt=d.get('message','')
   if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=12000:return self.err(400,'Enter 1–12000 characters')
   if not limit('burst:'+self.client_ip(),12,60):return self.err(429,'Too many rapid requests; wait briefly and retry')
   _uid,_t=self.session()
   if not limit('chat-acct:'+(str(_uid) if _uid else 'guest:'+self.client_ip()),30,60):return self.err(429,'Too many rapid requests; wait briefly and retry')
   if re.search(r'(?i)\b(search on (?:the )?web|search (?:the )?web|browse (?:the )?web|look up|search online|latest|current|today|price of|weather)\b',prompt) and not limit('research:'+self.client_ip(),6,60):return self.err(429,'Web research limit reached; wait briefly and retry')
-  if not images and re.fullmatch(r'(?i)(?:(?:beautiful|great|nice|excellent|good job|please)[,!. ]+)*(?:(?:keep )?(?:develop|improve|upgrade)(?:ing)? yourself|continue (?:your )?self[- ]development|keep learning)[.! ]*',prompt.strip()):
+  if not images and not att_ids and re.fullmatch(r'(?i)(?:(?:beautiful|great|nice|excellent|good job|please)[,!. ]+)*(?:(?:keep )?(?:develop|improve|upgrade)(?:ing)? yourself|continue (?:your )?self[- ]development|keep learning)[.! ]*',prompt.strip()):
    try:
     with urllib.request.urlopen('http://127.0.0.1:11442/status',timeout=3) as r:g=security.load_json_capped(r,262144)
     result='Thank you. I can improve through verified chat and coding lessons, evaluations and staged development. I have not started a new development job from this message. Administrators can manage development in the admin panel. Model weights are unchanged by this request.'
@@ -574,7 +618,7 @@ class H(http.server.BaseHTTPRequestHandler):
     for obj in ({'model':'OrahAI','delta':result},{'done':True}):self.wfile.write((json.dumps(obj)+'\n').encode())
     return
    return self.response(200,{'answer':result,'model':'OrahAI'})
-  if not images and re.fullmatch(r'(?i)(?:please )?(?:test yourself|self[- ](?:test|diagnostic|audit)|audit yourself|check yourself|diagnose yourself|(?:test|audit|diagnose) orahai)[.!? ]*',prompt.strip()):
+  if not images and not att_ids and re.fullmatch(r'(?i)(?:please )?(?:test yourself|self[- ](?:test|diagnostic|audit)|audit yourself|check yourself|diagnose yourself|(?:test|audit|diagnose) orahai)[.!? ]*',prompt.strip()):
    from concurrent.futures import ThreadPoolExecutor
    def probe(item):
     name,url=item
@@ -604,7 +648,7 @@ class H(http.server.BaseHTTPRequestHandler):
     action_pattern=r'(?i)\b(?:update|upgrade)\b.*\b(?:termux|packages|system)\b|\btermux\b.*\b(?:update|upgrade)\b'
     followup=bool(re.fullmatch(r'(?i)(?:please )?(?:do (?:it |that )?for me|do it|yes|go ahead|you have access to termux|do for me you have access to termux)[.! ]*',prompt.strip()))
     previous=next((x['content'] for x in reversed(old) if x['role']=='user' and re.search(action_pattern,x['content'])), '') if followup else ''
-    if not images and (re.search(action_pattern,prompt) or previous):
+    if not images and not att_ids and (re.search(action_pattern,prompt) or previous):
      result='I understand: you want Termux updated, not an unrelated package installed. No update has been executed. This public chat cannot authorize system changes. An authenticated owner must review available upgrades and approve the maintenance operation. Existing OrahDEX, PostgreSQL and SSH services must be protected.'
      if p.endswith('chat-stream'):
       self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.security_headers();self.end_headers()
@@ -619,7 +663,7 @@ class H(http.server.BaseHTTPRequestHandler):
       prompt=re.sub(r'(?i)\bgujrat\b','Gujarat state' if country=='India' else 'Gujrat city',previous)+' in '+country
     factual=bool(re.search(r'(?i)\b(how many|how much|population|statistics|headcount|number of|latest|current|today|who is the|price of|exchange rate|weather|when did)\b',prompt))
     if factual and re.search(r'(?i)\b(write|generate|fiction|story|code|my|private|password|token|secret|calculate)\b',prompt):factual=False
-    if not images and d.get('web_search') is True and (factual or re.search(r'\b(search on (?:the )?web|search (?:the )?web|browse (?:the )?web|look up|search online)\b',prompt,re.I)):
+    if not images and not att_ids and d.get('web_search') is True and (factual or re.search(r'\b(search on (?:the )?web|search (?:the )?web|browse (?:the )?web|look up|search online)\b',prompt,re.I)):
      query=re.sub(r'(?i)^(?:please )?(?:search on (?:the )?web|search (?:the )?web|browse (?:the )?web|look up|search online)[: ]*','',prompt).strip()
      # M10: never reuse history as a search query; empty query asks below.
      if re.search(r'(?i)\bgujrat\b',query) and not re.search(r'(?i)\b(india|pakistan)\b',query):result='Do you mean Gujarat state in India or Gujrat city in Pakistan?'
@@ -679,13 +723,17 @@ class H(http.server.BaseHTTPRequestHandler):
       for obj in ({'model':'Orah Web','delta':result},{'done':True}):self.wfile.write((json.dumps(obj)+'\n').encode())
       return
      return self.response(200,{'answer':result,'model':'Orah Web'})
-    if images:return self.err(400,'iPhone vision is not configured')
+    # Images go to the engine vision path (max 2, validated above as JPEG).
     if d.get('agent'):return self.err(400,'Agent mode is not configured for iPhone')
     model=_selected  # allowlist-validated before the inference lock
     # Gateway owns the shared inference lock; release this routing lock before calling it.
     fcntl.flock(f,fcntl.LOCK_UN)
     streaming=p.endswith('chat-stream')
-    req={'model':model,'messages':[{'role':x['role'],'content':x['content']} for x in old[-8:]]+[{'role':'user','content':prompt}],'stream':streaming,'max_tokens':1024,'web_enabled':d.get('web_search') is True}
+    msgs=[{'role':x['role'],'content':x['content']} for x in old[-8:]]
+    if att_context:msgs.append({'role':'system','content':att_context})
+    user_msg={'role':'user','content':prompt}
+    if images:user_msg['images']=images
+    req={'model':model,'messages':msgs+[user_msg],'stream':streaming,'max_tokens':1024,'web_enabled':d.get('web_search') is True and not att_ids}
     # Compose both tranches: internal token (H1, when configured) AND the
     # HMAC-signed session principal (C1). The token authenticates this
     # service; it must never upgrade a guest/account principal to owner.
