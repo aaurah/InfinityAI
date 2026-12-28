@@ -10,6 +10,10 @@ DB=ROOT/'accounts.db'
 LOCK=Path.home()/'orahai-auto/pwa-v4/inference.lock'
 sys.path.insert(0,str(LOCK.parent))
 import multi_thinking, load_manager, web_intel
+try:
+ import principal
+except Exception:
+ principal=None  # fail closed: engine treats unsigned calls as guest
 VISION={'bakllava:latest','llava-phi3:latest','llava:7b','granite3.2-vision:2b','moondream:latest','gemma3:4b'}
 EMBED={'qwen3-embedding:0.6b','nomic-embed-text:latest'}
 def device_db():
@@ -20,6 +24,13 @@ def device_db():
  d.execute('DELETE FROM devices WHERE expires<=?',(int(time.time()),))
  d.commit()
  return d
+def chat_principal(h):
+ # Principal from the real session only; client-supplied principal headers
+ # are honoured solely when HMAC-signed by our own background worker.
+ if principal and h.headers.get('X-Orah-Principal-Sig'):return principal.verify(h.headers)
+ if h.device_bearer():return 'owner'
+ if h.session()[0]:return 'account'
+ return 'guest'
 def local_get(path,data=None,timeout=10):
  with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438'+path,data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'}),timeout=timeout) as r:return json.load(r)
 def jpeg_ok(raw):
@@ -495,7 +506,7 @@ class H(http.server.BaseHTTPRequestHandler):
     fcntl.flock(f,fcntl.LOCK_UN)
     streaming=p.endswith('chat-stream')
     req={'model':model,'messages':[{'role':x['role'],'content':x['content']} for x in old[-8:]]+[{'role':'user','content':prompt}],'stream':streaming,'max_tokens':1024}
-    with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438/api/chat',data=json.dumps(req).encode(),headers={'Content-Type':'application/json'}),timeout=120) as res:
+    with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:11438/api/chat',data=json.dumps(req).encode(),headers={'Content-Type':'application/json',**(principal.sign_headers(chat_principal(self)) if principal else {})}),timeout=120) as res:
      if not streaming:
       z=json.load(res);return self.response(200,{'answer':z['message']['content'],'model':z.get('model',model)})
      self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.send_header('Cache-Control','no-store, no-transform');self.end_headers()

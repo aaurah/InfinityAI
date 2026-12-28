@@ -12,6 +12,7 @@ import github_web_auth as webauth
 import studio_tools
 import connector_directory as connectors
 import web_intel
+import principal
 import base64, contextlib, fcntl, html, http.server, json, shutil, os, pathlib, re, sqlite3, subprocess, tempfile, time, urllib.error, urllib.parse, urllib.request, uuid
 ROOT=pathlib.Path(__file__).resolve().parent
 HOME=pathlib.Path.home()
@@ -359,6 +360,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
   if host not in (f'127.0.0.1:{PORT}',f'localhost:{PORT}'):return False
   if self.headers.get('Cf-Access-Jwt-Assertion') or self.headers.get('CF-Ray'):return False
   return not origin or origin in self.browser_origins()
+ def principal(self):
+  # Owner only via owner-password host session or a principal signed by the
+  # accounts server; loopback alone is guest (audit C1, default-deny).
+  if self.headers.get('Host','')==access_guard.HOST and owner_password.valid(self.headers.get('Authorization','')):return 'owner'
+  return principal.verify(self.headers)
  def end_headers(self):
   if self.headers.get('Host','')==access_guard.HOST:
    self.send_header('Cache-Control','private, no-store, max-age=0')
@@ -599,6 +605,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
    if image_payload:
     if d.get('mode') in ('iphone','distributed'):raise APIError('Remote worker does not support images',400)
     intent='image_read'
+   if intent and not principal.intent_allowed(intent,self.principal()):
+    # Guest/account chat is inference + web research only; owner tool
+    # intents (gh/MCP/selfdev/connectors) fall through to normal inference.
+    intent=None;requested=None;dev_intent=None;target=None
    if intent:
     t0=time.monotonic_ns()
     action_url=None;dev_proposal=None;code_proposal=None

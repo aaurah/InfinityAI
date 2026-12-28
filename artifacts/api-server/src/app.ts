@@ -25,8 +25,10 @@ app.use(
     },
   }),
 );
-app.use(cors());
-app.use(express.json());
+// No wildcard CORS: same-origin by default; set CORS_ORIGIN to a single
+// trusted origin only if a cross-origin client is ever required (audit H7).
+app.use(cors({ origin: process.env.CORS_ORIGIN || false }));
+app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
