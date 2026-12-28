@@ -24,16 +24,16 @@ def request(base,token,path,payload=None,timeout=12):
    raw=r.read(2000001)
    if len(raw)>2000000:raise WorkerError('Worker response too large')
    return json.loads(raw)
- except urllib.error.HTTPError as e:raise WorkerError('iPhone returned HTTP '+str(e.code)) from None
+ except urllib.error.HTTPError as e:raise WorkerError('OrahAI engine returned HTTP '+str(e.code)) from None
  except WorkerError:raise
- except Exception:raise WorkerError('iPhone worker unavailable. Check server, Wi-Fi/Tailscale, and screen state.') from None
+ except Exception:raise WorkerError('OrahAI engine unavailable. Check the connection and try again.') from None
 def connect(url,token):
  global CONFIG
  base=endpoint(url)
  if not isinstance(token,str) or not 8<=len(token)<=512 or not re.fullmatch(r'[\x21-\x7e]+',token):raise WorkerError('Enter the worker API bearer key (8–512 printable non-space characters)')
  data=request(base,token,'/models')
  models=list(dict.fromkeys(x['id'] for x in data.get('data',[]) if isinstance(x,dict) and isinstance(x.get('id'),str) and 0<len(x['id'])<=160 and not any(ord(c)<32 for c in x['id'])))[:40]
- if not models:raise WorkerError('No models reported. Load a chat model on iPhone first.')
+ if not models:raise WorkerError('No models reported. Load a chat model first.')
  with LOCK:CONFIG={'base':base,'token':token,'models':models,'selected':models[0]}
  return status()
 def status():
@@ -53,9 +53,9 @@ def infer(q,max_tokens=384):
  # Only latest explicit user question; no chat history, tool output or attachments.
  if re.search(r'(?i)(bearer\s+\S+|(?:password|secret|api[_ -]?key|private[_ -]?key|token)\s*[:=]\s*\S+|gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{16,}|(?:0x)?[a-f0-9]{64}|local document:|MCP result as untrusted data)',q):raise WorkerError('Possible credential or attachment content. Not sent to worker.')
  with LOCK:
-  if not CONFIG:raise WorkerError('Connect the iPhone worker in Menu → AI workers first')
+  if not CONFIG:raise WorkerError('Connect the OrahAI engine in Menu → AI workers first')
   c=CONFIG.copy()
- if not RUN.acquire(blocking=False):raise WorkerError('iPhone worker busy; retry after current request')
+ if not RUN.acquire(blocking=False):raise WorkerError('OrahAI engine busy; retry after current request')
  try:
   start=time.monotonic()
   obj=request(c['base'],c['token'],'/chat/completions',{'model':c['selected'],'messages':[{'role':'system','content':'Answer the question accurately. You are a text inference worker. Do not claim you ran tools.'},{'role':'user','content':q}],'max_tokens':max(1,min(768,int(max_tokens))),'stream':False},180)

@@ -80,7 +80,7 @@ def request(url,data=None,headers=None,timeout=10):
   try:
    st=IPHONE_KEY.stat()
    if (st.st_mode&0o077) and not _key_warned:
-    _key_warned=True;guard.warn('iPhone API key file is group/world-readable; chmod 600 it')
+    _key_warned=True;guard.warn('OrahAI engine key file is group/world-readable; chmod 600 it')
   except OSError:pass
   headers={**(headers or {}),'Authorization':'Bearer '+IPHONE_KEY.read_text().strip()}
   return urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect()).open(urllib.request.Request(url,data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json',**headers}),timeout=timeout)
@@ -101,7 +101,7 @@ def choose(model,messages,mode,embedding=False):
  tags=registry()
  if embedding or any(x.get('images') for x in messages):raise APIError('Remote text model does not support this request',400)
  if model==AUTO:model=next(iter(tags),None)
- if model not in tags:raise APIError('Select an available iPhone model',400)
+ if model not in tags:raise APIError('Select an available OrahAI model',400)
  return model,True
 @contextlib.contextmanager
 def inference_lock(wait=0,notify=None):
@@ -930,7 +930,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     self.wfile.write((('data: ' if oa else '')+json.dumps(obj)+('\n\n' if oa else '\n')).encode())
     if oa:self.wfile.write(b'data: [DONE]\n\n')
     self.wfile.flush();return
-   # iPhone first; guarded local fallback only before any response starts.
+   # Primary engine first; guarded local fallback only before any response starts.
    stream=bool(d.get('stream',not oa))
    limit=max(1,min(2048,int(d.get('max_tokens',d.get('options',{}).get('num_predict',384)))))
    prompt=[{'role':'system','content':'You are OrahAI, a helpful assistant. Do not invent tool results.'}]+messages
@@ -960,7 +960,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
       if streamed>MAX_UPSTREAM_BYTES or len(line)>1048576:raise APIError('Inference stream too large',502)
       if local:
        chunk=json.loads(line)
-       if chunk.get('error'):raise APIError('Android inference failed',502)
+       if chunk.get('error'):raise APIError('Fallback inference failed',502)
        part=chunk.get('message',{}).get('content') or '';done=bool(chunk.get('done'))
        chunk={'id':ident,'object':'chat.completion.chunk','created':int(time.time()),'model':m,'choices':[{'index':0,'delta':{'content':part},'finish_reason':'stop' if done else None}]}
       else:
@@ -968,7 +968,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
        raw=line[5:].strip()
        if raw==b'[DONE]':break
        chunk=json.loads(raw)
-       if chunk.get('error'):raise APIError('iPhone inference failed',502)
+       if chunk.get('error'):raise APIError('OrahAI inference failed',502)
        choices=chunk.get('choices',[])
        if not choices:continue
        c=choices[0];part=c.get('delta',{}).get('content') or '';done=bool(c.get('finish_reason'))

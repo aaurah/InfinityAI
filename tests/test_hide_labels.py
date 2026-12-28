@@ -21,13 +21,13 @@ class HideLabels(unittest.TestCase):
         for rel in FRONTEND:
             text=(ROOT/rel).read_text(errors='ignore')
             self.assertIsNone(BAD.search(text), f'{rel} leaks device/model string')
-    def test_cache_bust_and_sw_v3(self):
+    def test_cache_bust_and_sw_v4(self):
         for rel in ('index.html','termux-live/orahai-accounts/index.html'):
-            self.assertIn('labels20261228b',(ROOT/rel).read_text())
+            self.assertIn('labels20261228c',(ROOT/rel).read_text())
         for rel in ('sw.js','termux-live/orahai-accounts/sw.js'):
-            self.assertIn('orahai-shell-v3',(ROOT/rel).read_text())
+            self.assertIn('orahai-shell-v4',(ROOT/rel).read_text())
         js=(ROOT/'account.js').read_text()
-        self.assertIn("register('/sw.js?v=3')",js)
+        self.assertIn("register('/sw.js?v=4')",js)
         self.assertIn('controllerchange',js)
     def test_server_branding(self):
         src=(ROOT/'termux-live/orahai-accounts/server.py').read_text()
@@ -44,5 +44,17 @@ class HideLabels(unittest.TestCase):
         self.assertIn("brandedModel(model)",js)
         self.assertIn("status(p.online&&p.model_count?'OrahAI connected'",js)
         self.assertIn("publicLabel(z.phase)",js)
+        # status text + tooltip/aria are sanitised even if a stale backend
+        # or cached script supplies the old offline wording
+        self.assertIn("const clean=publicLabel(t)",js)
+        self.assertIn("el.title=clean",js)
+        self.assertIn("model:brandedModel(rest.model)",js)
+        for rel in ('termux-live/orahai-auto/pwa-v4/iphone_worker.py',
+                    'termux-live/orahai-auto/pwa-v4/hybrid_router.py',
+                    'termux-live/orahai-auto/pwa-v4/server.py'):
+            text=(ROOT/rel).read_text()
+            for leak in ('open the iPhone','iPhone unavailable','iPhone inference',
+                         'iPhone worker','Android fallback','Android inference'):
+                self.assertNotIn(leak,text,f'{rel} leaks {leak}')
 if __name__=='__main__':
     unittest.main(verbosity=2)
