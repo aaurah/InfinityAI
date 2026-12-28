@@ -10,10 +10,10 @@ class PantherTest(unittest.TestCase):
     def test_theme(self):
         css,html=read('account.css'),read('index.html')
         self.assertIn('--accent:#00e5ff',css); self.assertIn('Cyan Panther',css)
-        self.assertIn('panther.svg',html); self.assertIn('brandnew20261229',html)
+        self.assertIn('panther.svg',html); self.assertIn('sendfix20261229',html)
         self.assertNotIn('#a4f2c5',css)  # old green accent removed
         self.assertIn('prefers-reduced-motion',css)
-        self.assertIn('orahai-shell-v9-brandnew',read('sw.js'))
+        self.assertIn('orahai-shell-v10-sendfix',read('sw.js'))
     def test_advanced_features_wired(self):
         js,html=read('account.js'),read('index.html')
         for i in ['promptLibrary','promptDialog','bookmarksOpen','statusOpen','statusPill','folderFilter','webToggle','accentPicker','onboarding','slashMenu','chatTags','shareChat']:
