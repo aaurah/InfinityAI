@@ -2,33 +2,25 @@
 <html lang="en">
 <head>
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#020608">
+<meta name="theme-color" content="#000000">
 <meta name="description" content="OrahAI — your local intelligence. Private AI chat running on your own device.">
 <meta name="color-scheme" content="dark light">
-<link rel="apple-touch-icon" href="/icon-192.png?v=sendfix20261229">
+<link rel="apple-touch-icon" href="/icon-192.png?v=simple20261229">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OrahAI — Local intelligence</title>
-<link rel="stylesheet" href="/account.css?v=sendfix20261229">
-<link rel="stylesheet" href="/settings.css?v=sendfix20261229">
-<link rel="icon" type="image/png" href="/icon-192.png?v=sendfix20261229">
+<link rel="stylesheet" href="/account.css?v=simple20261229">
+<link rel="stylesheet" href="/settings.css?v=simple20261229">
+<link rel="icon" type="image/png" href="/icon-192.png?v=simple20261229">
 </head>
-<body class="brandnew">
-<div class="ambient" aria-hidden="true">
-<span class="ambient__orb ambient__orb--one">
-</span>
-<span class="ambient__orb ambient__orb--two">
-</span>
-<span class="ambient__grid">
-</span>
-</div>
+<body class="simple">
 <button type="button" id="sidebarBackdrop" aria-label="Close menu" hidden>
 </button>
 <div class="appShell">
 <aside id="sidebar" class="rail" aria-label="Conversations">
 <div class="rail__brand">
 <span class="wordmark" aria-label="OrahAI">
-<img class="pantherMark" src="/panther.svg?v=sendfix20261229" alt="" aria-hidden="true">
+<img class="pantherMark" src="/panther.svg?v=simple20261229" alt="" aria-hidden="true">
 <span class="wordmark__name">Orah</span>
 <span class="wordmark__ai">AI</span>
 </span> <button type="button" id="closeSidebar" aria-label="Close menu">✕</button>
@@ -54,6 +46,7 @@
 <button id="exportAll" type="button">⇩ Export all</button>
 <button id="importChats" type="button">⇪ Import</button>
 <input id="importFile" type="file" accept=".json,application/json" hidden>
+<button type="button" id="export">⇩ Export chat</button>
 <button id="shortcutsOpen" type="button" aria-label="Keyboard shortcuts">⌨ Shortcuts</button>
 </div>
 <div class="rail__account">
@@ -71,32 +64,19 @@
 <button id="menu" type="button" aria-label="Toggle conversations" aria-expanded="false" aria-controls="sidebar">☰</button>
 <div class="wordmark wordmark--mobile">
 <span class="wordmark" aria-label="OrahAI">
-<img class="pantherMark" src="/panther.svg?v=sendfix20261229" alt="" aria-hidden="true">
+<img class="pantherMark" src="/panther.svg?v=simple20261229" alt="" aria-hidden="true">
 <span class="wordmark__name">Orah</span>
 <span class="wordmark__ai">AI</span>
 </span>
 </div>
 <button type="button" id="statusPill" class="statusPill" aria-label="Open status and MCP panel">● Checking…</button>
-<button type="button" id="shareChat" aria-label="Share conversation">↗ Share</button>
 <button id="topChatOptions" class="iconButton" aria-label="Conversation options">⋯</button>
-<button type="button" id="export" aria-label="Export conversation">⇩ Export</button>
 </header>
 <section id="chat" class="conversation" aria-label="Conversation">
 <div id="messages" class="messages" role="log" aria-label="Messages" aria-live="off">
 </div>
 <div id="welcome" class="welcome">
-<div class="heroCard">
-<img class="pantherHero" src="/panther.svg?v=sendfix20261229" alt="OrahAI panther">
-<p class="eyebrow">Your local intelligence</p>
-<h1>What shall we explore?</h1>
-<p class="heroSub">Think, build, audit and discover with your own private AI.</p>
-<div class="heroCard__chips" aria-label="Capabilities">
-<span>All-format files</span>
-<span>Parallel replies</span>
-<span>Owner MCP</span>
-<span>Local fallback</span>
-</div>
-</div>
+<div class="heroCard"><img class="pantherHero" src="/panther.svg?v=simple20261229" alt=""><h1>How can I help?</h1></div>
 <div class="ideas">
 <button type="button" data-prompt="Explain a complex topic simply">
 <strong>✦ Learn</strong>
@@ -119,59 +99,39 @@
 <button id="scrollBottom" type="button" aria-label="Scroll to latest message" hidden>↓ Latest</button>
 </section>
 <footer class="dock">
-<div id="onboarding" class="onboarding" hidden>
-<span>🐆 Panther tips: type <strong>/</strong> for commands · ✦ prompt library · attach any file · ★ bookmark replies</span>
-<button type="button" id="onboardingClose" aria-label="Dismiss tips">Got it</button>
-</div>
 <p id="status" class="statusLine" role="status">
 </p>
 <div id="slashMenu" class="slashMenu" role="listbox" aria-label="Slash commands" hidden>
 </div>
 <form id="send" class="composerForm">
-<div class="composer">
-<div id="attachment" class="attachmentTray" hidden>
-</div>
-<label for="message" class="sr">Message</label>
-<textarea enterkeyhint="send" id="message" placeholder="Ask OrahAI anything… (Enter to send, Shift+Enter for new line)" rows="2" maxlength="12000" aria-describedby="charCount">
-</textarea>
-<span id="charCount" class="charCount" aria-live="off">
-</span>
-<div class="controls">
-<div class="tools">
-<button id="attach" type="button" aria-label="Attach any file" title="Attach any file — Excel, Word, PDF, images, video, audio, zip…">📎</button>
-<input id="file" type="file" multiple hidden>
-<button id="promptBtn" type="button" class="toolBtn" aria-label="Open prompt library">✦ Prompts</button>
-<button id="webToggle" type="button" class="toolBtn" aria-pressed="false" aria-label="Toggle web search">🌐 Web</button>
-<button id="imageGen" type="button" class="toolBtn" disabled title="Image generation is not configured on this OrahAI yet" aria-label="Image generation not configured">🎨 Image</button>
-<label class="sr" for="mode">Mode</label>
-<select id="mode">
+<div id="toolsMenu" class="toolsMenu" hidden>
+<button id="promptBtn" type="button">✦ Prompts</button>
+<button id="webToggle" type="button" aria-pressed="false">🌐 Web search</button>
+<label class="toolsRow">Mode <select id="mode">
 <option value="auto">Orah Nexus</option>
 <option value="fast">Orah Pulse</option>
 <option value="reason">Orah Cortex</option>
 <option value="multi">Orah Synapse</option>
 <option value="code">Orah Forge</option>
-</select>
-<label class="continuous iconToggle" title="Continuous generation">
-<input id="continuous" type="checkbox" aria-label="Continuous generation">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M20 7v5h-5M4 17v-5h5"/>
-<path d="M6 7a7 7 0 0 1 12-1l2 6M18 17a7 7 0 0 1-12 1l-2-6"/>
-</svg>
-</label>
-<button id="voice" type="button" class="composerIcon" aria-label="Voice input" title="Voice input" hidden>
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<rect x="9" y="3" width="6" height="12" rx="3"/>
-<path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/>
-</svg>
-</button>
+</select></label>
+<label class="toolsRow"><input id="continuous" type="checkbox"> Continuous generation</label>
 </div>
-<button id="stop" aria-label="Stop generation" title="Stop generation" type="button" hidden>■ Stop</button>
+<div class="composer">
+<div id="attachment" class="attachmentTray" hidden></div>
+<div class="composerRow">
+<button id="attach" type="button" aria-label="Attach any file" title="Attach any file">＋</button>
+<input id="file" type="file" multiple hidden>
+<button id="toolsBtn" type="button" aria-label="More tools" aria-expanded="false" aria-controls="toolsMenu">⋯</button>
+<label for="message" class="sr">Message</label>
+<textarea enterkeyhint="send" id="message" placeholder="Ask anything" rows="1" maxlength="12000" aria-describedby="charCount"></textarea>
+<span id="charCount" class="sr" aria-live="off"></span>
+<button id="voice" type="button" aria-label="Voice input" title="Voice input" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button>
+<button id="stop" aria-label="Stop generation" type="button" hidden>■</button>
 <button class="primary sendButton" type="submit" aria-label="Send message">↑</button>
 </div>
 </div>
 </form>
-<p id="webSearchIndicator" class="fine" role="status">Web search: off by default — only an explicit “Search on web:” request uses public web sources.</p>
-<p class="fine">Local AI · No account required · No hourly message quota · AI may make mistakes</p>
+<p id="webSearchIndicator" class="sr" role="status"></p>
 </footer>
 </main>
 </div>
@@ -467,7 +427,7 @@
 <dialog id="accountDialog" class="accountSheet" aria-labelledby="authTitle">
 <div class="auth-brand">
 <span class="wordmark">
-<img class="pantherMark" src="/panther.svg?v=sendfix20261229" alt="" aria-hidden="true">
+<img class="pantherMark" src="/panther.svg?v=simple20261229" alt="" aria-hidden="true">
 <span class="wordmark__name">Orah</span>
 <span class="wordmark__ai">AI</span>
 </span>
@@ -552,13 +512,13 @@
 </ul>
 <button type="button" id="closeShortcuts">Close</button>
 </dialog>
-<script src="/account.js?v=sendfix20261229">
+<script src="/account.js?v=simple20261229">
 </script>
-<script src="/auth.js?v=sendfix20261229">
+<script src="/auth.js?v=simple20261229">
 </script>
-<script src="/connect.js?v=sendfix20261229">
+<script src="/connect.js?v=simple20261229">
 </script>
-<script src="/settings.js?v=sendfix20261229">
+<script src="/settings.js?v=simple20261229">
 </script>
 </body>
 </html>

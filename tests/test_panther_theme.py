@@ -9,20 +9,20 @@ class PantherTest(unittest.TestCase):
             self.assertEqual(read(f),read('termux-live/orahai-accounts/'+f),f)
     def test_theme(self):
         css,html=read('account.css'),read('index.html')
-        self.assertIn('--accent:#00e5ff',css); self.assertIn('Cyan Panther',css)
-        self.assertIn('panther.svg',html); self.assertIn('sendfix20261229',html)
+        self.assertIn('--accent:#00e5ff',css); self.assertIn('AMOLED true black',css)
+        self.assertIn('panther.svg',html); self.assertIn('simple20261229',html)
         self.assertNotIn('#a4f2c5',css)  # old green accent removed
         self.assertIn('prefers-reduced-motion',css)
-        self.assertIn('orahai-shell-v10-sendfix',read('sw.js'))
+        self.assertIn('orahai-shell-v11-simple',read('sw.js'))
     def test_advanced_features_wired(self):
         js,html=read('account.js'),read('index.html')
-        for i in ['promptLibrary','promptDialog','bookmarksOpen','statusOpen','statusPill','folderFilter','webToggle','accentPicker','onboarding','slashMenu','chatTags','shareChat']:
+        for i in ['promptLibrary','promptDialog','bookmarksOpen','statusOpen','statusPill','folderFilter','webToggle','accentPicker','slashMenu','chatTags']:
             self.assertIn(f'id="{i}"',html,i); self.assertIn(i,js,i)
         for fn in ['PANTHER_TEMPLATES','PANTHER_COMMANDS','openPrompts','openBookmarks','runSlash','toggleWeb','pantherStatus','shareCurrent']:
             self.assertIn(fn,js,fn)
         self.assertIn('bookmarked',js); self.assertIn('reaction',js)
         # image generation honest disabled, no fake backend call
-        self.assertIn('id="imageGen" type="button" class="toolBtn" disabled',html)
+        self.assertNotIn('id="imageGen"',html)  # non-working button removed
         self.assertNotIn('/account/image',js)
     def test_mcp_owner_gating(self):
         js,srv=read('account.js'),read('termux-live/orahai-accounts/server.py')
@@ -49,9 +49,8 @@ class PantherTest(unittest.TestCase):
         self.assertNotIn('orah-orb',html)  # old orb logo removed
     def test_3d_layer(self):
         css,js=read('account.css'),read('account.js')
-        for token in ['perspective:1100px','preserve-3d','pantherFloat','cyanPulse','pointer:coarse']:
-            self.assertIn(token,css,token)
-        self.assertIn('pantherTilt',js)
-        self.assertIn('prefers-reduced-motion: reduce',js)
+        for token in ['preserve-3d','pantherFloat','cyanPulse','pantherTilt','backdrop-filter']:
+            self.assertNotIn(token,css+js,token)
+        self.assertIn('--bg:#000',css)
         self.assertNotIn('WebGL',js)
 if __name__=='__main__': unittest.main()
