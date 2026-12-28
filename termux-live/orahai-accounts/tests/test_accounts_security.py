@@ -431,7 +431,10 @@ class ServerHandler(unittest.TestCase):
         with mock.patch.object(server, 'provider_status', return_value=status):
             server.H.do_GET(h)
         body = json.loads(h.wfile.getvalue())
-        self.assertEqual(body['installed'], ['m1'])
+        self.assertEqual(body['installed'], ['orah-nexus'])
+        self.assertNotIn('m1', json.dumps(body))
+        self.assertEqual(body['providers'], {'online': True, 'model_count': 1,
+                         'fallback_ready': False, 'fallback_installed': True})
         self.assertNotIn('secret_topology', json.dumps(body))
 
     def test_head_has_headers_no_body(self):

@@ -215,22 +215,22 @@ document.addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])]
 let Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(Recognition){$('voice').hidden=false;$('voice').onclick=()=>{let r=new Recognition();r.onresult=e=>{$('message').value+=e.results[0][0].transcript};r.onerror=()=>status('Voice unavailable');r.start()}};
 const orahModes={auto:'Automatic'};
 function orahTimeout(ms){const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal}
-async function refreshIphoneModels(){
+async function refreshModels(){
  try{
   const r=await fetch('/account/models',{cache:'no-store',signal:orahTimeout(8000)});if(!r.ok)throw Error();
   const j=await r.json(),p=j.providers||{},prev=$('model').value,select=$('model');
-  const label=(p.iphone_online&&p.iphone_models&&p.iphone_models.length)||p.android_ready?'Automatic · Ready':p.android_installed?'Automatic · Memory guard':'Automatic · AI offline';
-  const options=[new Option(label,'auto')].concat((j.installed||[]).map(m=>new Option(brandedModel(m.replace(/^android:/,'')),m)));
+  const label=(p.online&&p.model_count)||p.fallback_ready?'Automatic · Ready':p.fallback_installed?'Automatic · Memory guard':'Automatic · AI offline';
+  const options=[new Option(label,'auto')].concat((j.installed||[]).map(m=>new Option(brandedModel(m),m)));
   select.replaceChildren(...options);
   if(options.some(o=>o.value===prev))select.value=prev;
-  const connection=$('online');if(connection){connection.title=(p.iphone_online||p.android_ready)?'OrahAI connected':p.android_installed?'Memory guard active':'AI engines offline';connection.setAttribute('aria-label',connection.title);}
-  if(!controller)status(p.iphone_online&&p.iphone_models&&p.iphone_models.length?'OrahAI connected':p.android_ready?'OrahAI connected · fallback ready':p.android_installed?'OrahAI paused to protect OrahDEX':'AI offline');
+  const connection=$('online');if(connection){connection.title=(p.online||p.fallback_ready)?'OrahAI connected':p.fallback_installed?'Memory guard active':'AI engines offline';connection.setAttribute('aria-label',connection.title);}
+  if(!controller)status(p.online&&p.model_count?'OrahAI connected':p.fallback_ready?'OrahAI connected · fallback ready':p.fallback_installed?'OrahAI paused to protect OrahDEX':'AI offline');
  }catch(e){if(!controller)status('AI connection unavailable · retrying');}
 }
 $('model').replaceChildren(new Option('Automatic · Checking AI','auto'));
 $('model').onchange=()=>{$('mode').value='auto'};
 $('mode').onchange=()=>{$('mode').value='auto'};
-setTimeout(refreshIphoneModels,0);setInterval(refreshIphoneModels,10000);
+setTimeout(refreshModels,0);setInterval(refreshModels,10000);
 $('stop').onclick=()=>controller?.abort();$('message').onkeydown=null;
 function deviceClockAnswer(prompt, now=new Date()){
  const q=prompt.toLowerCase().replace(/[’‘]/g,"'").replace(/[.!?]+$/,'').trim();
@@ -256,7 +256,7 @@ try{
   while(!controller.signal.aborted){
    let result;
    try{result=await bg(started?'poll':'start',started?{offset}:{payload,offset});started=true}catch(e){if(/HTTP (400|403|404|429|503)/.test(e.message))throw e;status('Reconnecting to background generation…');await new Promise(r=>setTimeout(r,2500));continue}
-   for(const z of result.events){offset++;if(z.model){model=z.model;a.label.textContent='OrahAI · '+(brandedModel(model))}if(z.phase)status(z.phase);if(z.delta){a.content.textContent+=z.delta;pending.content=a.content.textContent;pending.model=model;scheduleSave();const pane=$('chat');if(pane.scrollHeight-pane.scrollTop-pane.clientHeight<240)pane.scrollTop=pane.scrollHeight}if(z.error)throw Error(z.error);if(z.done){if(!pending.content.trim())throw Error('Model returned no answer');done=true}}
+   for(const z of result.events){offset++;if(z.model){model=z.model;a.label.textContent='OrahAI · '+(brandedModel(model))}if(z.phase)status(publicLabel(z.phase));if(z.delta){a.content.textContent+=z.delta;pending.content=a.content.textContent;pending.model=model;scheduleSave();const pane=$('chat');if(pane.scrollHeight-pane.scrollTop-pane.clientHeight<240)pane.scrollTop=pane.scrollHeight}if(z.error)throw Error(z.error);if(z.done){if(!pending.content.trim())throw Error('Model returned no answer');done=true}}
    if(result.finished)break;
    await new Promise(r=>setTimeout(r,1000));
   }
@@ -289,7 +289,7 @@ async function recoverBackground(){
  finally{const stopped=controller.signal.aborted;m.interrupted=!finished;delete m.backgroundKey;delete m.backgroundBase;save();controller=null;b.disabled=false;$('stop').hidden=true;render();status(chatDeletedWhileProcessing?'Chat deleted':stopped?'Stopped by you':finished?'Ready':'Response interrupted — use Retry');chatDeletedWhileProcessing=false}
 }
 recoverBackground();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if('serviceWorker'in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(swReloaded||sessionStorage.getItem('orah-sw-v3'))return;swReloaded=true;sessionStorage.setItem('orah-sw-v3','1');location.reload()});navigator.serviceWorker.register('/sw.js?v=3').then(r=>r.update()).catch(()=>{})}
 let mcpSession='',mcpProtocol='2025-03-26',mcpCounter=0;
 async function rpc(url,method,params={},token='',session=''){
  const sameOrigin=url.startsWith('/');let headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'};if(sameOrigin)headers['X-Orah-Request']='1';if(token)headers.Authorization='Bearer '+token;if(session)headers['Mcp-Session-Id']=session;if(method!=='initialize')headers['MCP-Protocol-Version']=mcpProtocol;
@@ -530,6 +530,7 @@ $('topChatOptions').onclick=()=>{const d=$('chatMenuDialog');const ids=['chatSha
 
 /* ===== Advanced UI (2026-12-28): search/pin/export/import/edit/shortcuts ===== */
 /* UI-PURE-START */
+function publicLabel(s){return String(s||'').replace(/i[p]hone/gi,'OrahAI').replace(/androi[d]/gi,'OrahAI').replace(/qw[e]n[\w.:-]*/gi,'Orah Nexus')}
 function brandedModel(m){const friendly=['Orah Nexus','Orah Prism','Graph Engine','Device clock','Termux action router'];return friendly.includes(m)?m:'Orah Nexus'}
 function slugify(t){return String(t||'chat').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'chat'}
 function approxTokens(t){return Math.max(0,Math.ceil(String(t||'').length/4))}
