@@ -64,7 +64,10 @@ def _dispatch():
   j['events'].append({'phase':'Generating…'})
   threading.Thread(target=_run,args=(j,),daemon=True).start()
 def _run(j):
- payload=j.pop('payload',None);signed=j.pop('signed',{})
+ payload=j.pop('payload',None)
+ # Sign fresh at run time: a job queued >MAX_AGE must not arrive stale
+ # (principal would degrade to guest and attachments would not resolve).
+ signed=principal.sign_headers(j.get('who','guest'),j.get('owner')) if principal else {}
  try:
   req=urllib.request.Request(
    'http://127.0.0.1:11441/account/chat-stream',
@@ -142,10 +145,7 @@ def handle(h,p):
     _seq[0]+=1
     j={'events':[],'done':False,'time':time.time(),'state_time':time.time(),
        'stop':False,'state':'queued','owner':owner,'seq':_seq[0],
-       'payload':payload,
-       # Sign the caller's real principal (from its session cookies) so
-       # the internal chat call cannot be forged into owner by a guest.
-       'signed':principal.sign_headers(who) if principal else {}}
+       'payload':payload,'who':who}
     jobs[key]=j
     _dispatch()
     if j['state']=='queued':
