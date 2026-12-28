@@ -197,6 +197,32 @@ body:not(.growth-dashboard){height:100vh;height:100dvh;height:var(--orah-viewpor
 }
 @media(max-width:600px) and (max-height:450px){main>footer .fine{display:none}}
 
+/* Advanced UI 2026-12-28 */
+#chats button{min-height:44px}.chatMenuRow>button:last-child{flex-basis:44px;min-height:44px;font-size:18px}
+#menu,#topChatOptions,#closeSidebar{min-width:44px;min-height:44px}
+.chatTitle{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chatSnippet{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.chatSnippet mark{background:var(--accent);color:var(--ink);border-radius:3px;padding:0 2px}
+.chatEmpty{color:var(--muted);font-size:13px;padding:12px 8px;line-height:1.5}
+.sideTools{display:flex;gap:6px;flex-wrap:wrap}.sideTools button{flex:1;min-height:44px;font-size:12px;padding:8px 6px;white-space:nowrap}
+#chat{position:relative}
+#scrollBottom{position:sticky;bottom:12px;align-self:center;z-index:2;background:var(--accent);color:var(--ink);border:0;border-radius:999px;padding:10px 18px;font-weight:650;box-shadow:0 6px 20px #0006;min-height:44px}
+#charCount{display:block;text-align:right;color:var(--muted);font-size:11px;min-height:14px;padding:2px 6px 0}
+.composer:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+.composer textarea{max-height:180px;overflow-y:auto}
+.codeWrap{position:relative;margin:10px 0}.codeWrap .orahCode{margin:0;padding-top:34px}
+.codeCopy{position:absolute;top:6px;right:6px;z-index:1;font-size:12px;padding:6px 10px;min-height:32px;border-radius:8px}
+.msgActions button{min-height:36px}
+.editBox{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;resize:vertical}
+#chatRenameRow{display:grid;gap:8px;padding:10px 12px}#chatRenameRow input{width:100%;box-sizing:border-box;min-height:44px}
+#chatRenameSave{background:var(--accent);color:var(--ink);font-weight:650;justify-content:center}
+#shortcutsDialog{width:min(380px,calc(100vw - 32px))}.shortcutList{list-style:none;padding:0;display:grid;gap:12px}
+.shortcutList kbd{background:var(--bg);border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:2px 7px;font-family:inherit;font-size:12px}
+#closeShortcuts{width:100%;min-height:44px;margin-top:8px}
+body.light{--muted:#3f5749}
+.fine{font-size:12px}
+@media(max-width:720px){header #menu,header #topChatOptions{flex-basis:44px;width:44px}.msg.user{max-width:92%}.ideas{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 /* Privacy tranche: web-search indicator, wallet binding code */
 #webSearchIndicator{color:var(--muted)}
 #webSearchIndicator[data-state="on"]{color:var(--accent)}
